@@ -89,14 +89,14 @@ export default function Settings() {
         <div className="settings-modes">
           <button
             type="button"
-            className={mode === "hollywood" ? "is-active" : undefined}
+            className={`mode-hollywood ${mode === "hollywood" ? "is-active" : ""}`}
             onClick={() => setMode("hollywood")}
           >
             Hollywood
           </button>
           <button
             type="button"
-            className={mode === "nollywood" ? "is-active" : undefined}
+            className={`mode-nollywood ${mode === "nollywood" ? "is-active" : ""}`}
             onClick={() => setMode("nollywood")}
           >
             Nollywood

@@ -187,3 +187,32 @@ html[data-app="true"] .nollywood-hero-badge {
   border-radius: 10px;
   margin-bottom: 8px;
 }
+
+html[data-app="true"] .hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+html[data-app="true"] .hero-actions .movie-btn,
+html[data-app="true"] .hero-trailer {
+  margin-top: 0;
+  float: none;
+  min-height: 44px;
+  border-radius: 22px;
+  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+html[data-app="true"] .hero-actions .movie-btn { flex: 1 1 0; }
+html[data-app="true"] .hero-trailer {
+  display: flex;
+  width: 100%;
+  margin-top: 10px;
+}

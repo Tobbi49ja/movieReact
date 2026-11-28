@@ -205,3 +205,16 @@ html[data-app="true"] .search-card-poster .search-type-badge {
   letter-spacing: 0.02em;
   max-width: 60%;
 }
+
+html[data-app="true"] .movie-card .movie-btn,
+html[data-app="true"] .search-card-poster .search-type-badge {
+  font-size: 8px;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+html[data-app="true"] .search-suggestions .sugg-badge {
+  font-size: 8px;
+  padding: 1px 5px;
+  border-radius: 6px;
+}

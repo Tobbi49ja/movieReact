@@ -151,11 +151,6 @@ html[data-app="true"] .livetv-search-dropdown {
   background: var(--app-surface);
 }
 
-html[data-app="true"] .livetv-player-wrapper {
-  margin: 12px -16px;
-  border-radius: 0;
-}
-
 html[data-app="true"] .livetv-tabs {
   display: flex;
   gap: 8px;
@@ -430,10 +425,6 @@ html[data-app="true"] .downloads-header {
   width: auto;
 }
 
-html[data-app="true"] .livetv-player-wrapper {
-  position: relative;
-}
-
 html[data-app="true"] .livetv-close {
   position: absolute;
   top: 10px;
@@ -473,4 +464,58 @@ html[data-app="true"] .livetv-retry-btn {
   border: 0;
   font-weight: 600;
   margin-top: 10px;
+}
+
+html[data-app="true"] .livetv-player-wrapper {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  margin: 0;
+  border-radius: 0;
+  background: #000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+html[data-app="true"] .livetv-video {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+html[data-app="true"] .livetv-close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  right: 10px;
+  left: auto;
+  z-index: 2;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 22px;
+  border: 1px solid rgba(255,255,255,.12);
+  background: color-mix(in srgb, var(--app-surface) 70%, transparent);
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+html[data-app="true"] .livetv-stream-error {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.78);
+  color: var(--app-text);
+  font-size: 15px;
 }
