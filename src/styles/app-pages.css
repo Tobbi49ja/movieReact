@@ -519,3 +519,33 @@ html[data-app="true"] .livetv-stream-error {
   color: var(--app-text);
   font-size: 15px;
 }
+
+html[data-app="true"] .livetv-player-wrapper h2 {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 12px;
+  right: 130px;
+  z-index: 1;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  pointer-events: none;
+  text-shadow: 0 1px 4px rgba(0,0,0,.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-app="true"] .livetv-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}

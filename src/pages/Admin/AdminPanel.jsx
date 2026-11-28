@@ -497,7 +497,7 @@ export default function AdminPanel() {
               <tbody>
                 {comments.map((c) => (
                   <tr key={c._id}>
-                    <td data-label="User">{c.username}</td>
+                    <td data-label="Username">{c.username}</td>
                     <td data-label="Comment" className="comment-cell">
                       {c.comment?.length > 80 ? c.comment.substring(0, 80) + "…" : c.comment}
                     </td>

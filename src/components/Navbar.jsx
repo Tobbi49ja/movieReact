@@ -4,8 +4,11 @@ import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { useContentMode } from "../context/ContentModeContext";
 import useSearchHistory from "../hooks/useSearchHistory";
+import { getRecent, addRecent, clearRecent } from "../lib/recentSearches";
 import useMovieSuggest from "../hooks/useMovieSuggest";
 import SearchSuggestions from "../components/SearchSuggestions";
+
+const RECENT_KEY = "tb_recent_search";
 
 export default function Navbar() {
   const [navOpen, setNavOpen] = useState(false);
@@ -14,8 +17,17 @@ export default function Navbar() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const isAppUI = typeof document !== "undefined" && document.documentElement.dataset.app === "true";
+  const [recents, setRecents] = useState(() => (isAppUI ? getRecent(RECENT_KEY) : []));
 
-  const { add: addRecent } = useSearchHistory("tobbihub_movie_recent");
+  // Legacy web history — the pre-existing write-only store, kept for the browser build
+  const { add: addWebRecent } = useSearchHistory("tobbihub_movie_recent");
+
+  const rememberQuery = (q) => {
+    if (isAppUI) setRecents(addRecent(RECENT_KEY, q));
+    else addWebRecent(q);
+  };
+
   const { results, loading, clean } = useMovieSuggest(searchTerm);
 
   const navigate = useNavigate();
@@ -85,7 +97,7 @@ export default function Navbar() {
   const handleSearch = (e) => {
     e.preventDefault();
     if (!searchTerm.trim()) return;
-    addRecent(searchTerm.trim());
+    rememberQuery(searchTerm.trim());
     navigate("/search", { state: { query: searchTerm.trim() } });
     setSearchTerm("");
     setSearchOpen(false);
@@ -96,7 +108,7 @@ export default function Navbar() {
   const handlePickRow = (text) => {
     const q = (text || "").trim();
     if (!q) return;
-    addRecent(q);
+    rememberQuery(q);
     setSearchTerm("");
     setSearchOpen(false);
     navigate("/search", { state: { query: q } });
@@ -106,6 +118,26 @@ export default function Navbar() {
   // Open suggestions on focus
   const handleSearchFocus = () => {
     setSearchOpen(true);
+  };
+
+  // Keep the recent list fresh whenever the search field opens
+  useEffect(() => {
+    if (isAppUI && searchOpen) setRecents(getRecent(RECENT_KEY));
+  }, [isAppUI, searchOpen]);
+
+  const handleClearRecent = () => {
+    clearRecent(RECENT_KEY);
+    setRecents([]);
+  };
+
+  const handlePickRecent = (q) => {
+    const value = String(q || "").trim();
+    if (!value) return;
+    setSearchTerm(value);
+    setRecents(addRecent(RECENT_KEY, value));
+    setSearchOpen(false);
+    navigate("/search", { state: { query: value } });
+    closeMenu();
   };
 
   // Close on Escape / outside tap
@@ -237,6 +269,24 @@ export default function Navbar() {
     </div>
   );
 
+  // Recent searches panel — app build only, shown while the field is focused and empty
+  const recentPanel =
+    isAppUI && searchOpen && !searchTerm.trim() && recents.length > 0 ? (
+      <div className="recent-panel">
+        <div className="recent-head">
+          <span>Recent</span>
+          <button type="button" className="recent-clear" onClick={handleClearRecent}>
+            Clear
+          </button>
+        </div>
+        {recents.map((q) => (
+          <button key={q} type="button" className="recent-chip" onClick={() => handlePickRecent(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+    ) : null;
+
   return (
     <header className={scrolled ? "navbar scrolled" : "navbar"} role="banner">
       <button
@@ -351,6 +401,7 @@ export default function Navbar() {
                 onClose={() => setSearchOpen(false)}
               />
             )}
+            {recentPanel}
           </div>
         )}
         {isMobile && (
@@ -376,6 +427,7 @@ export default function Navbar() {
                 onClose={() => setSearchOpen(false)}
               />
             )}
+            {!navOpen && recentPanel}
           </div>
         )}
         {isMobile && (
@@ -407,6 +459,7 @@ export default function Navbar() {
                 onClose={() => setSearchOpen(false)}
               />
             )}
+            {!navOpen && recentPanel}
           </div>
         )}
 

@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import SEOHelmet from "../components/seo/SEOHelmet";
 import useSearchHistory from "../hooks/useSearchHistory";
+import * as recentSearches from "../lib/recentSearches";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL || "https://moviereact-zzye.onrender.com";
@@ -15,6 +16,8 @@ const CATEGORY_ICONS = {
   entertainment: "🎭",
   nigerian: "🇳🇬",
 };
+
+const LIVE_RECENT_KEY = "tb_recent_livetv";
 
 export default function LiveTV() {
   const [categories, setCategories] = useState([]);
@@ -30,8 +33,12 @@ export default function LiveTV() {
   const searchWrapRef = useRef(null);
   const { items: recentItems, add: addRecent, remove: removeRecent, clear: clearRecent } = useSearchHistory("tobbihub_livetv_recent");
   const playerWrapperRef = useRef(null);
+  const videoRef = useRef(null);
   const [streamError, setStreamError] = useState(false);
+  const [videoLoading, setVideoLoading] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [recentChips, setRecentChips] = useState(() => recentSearches.getRecent(LIVE_RECENT_KEY));
+
   const isAppUI = typeof document !== "undefined" && document.documentElement.dataset.app === "true";
 
   // Fetch category list once on mount
@@ -142,6 +149,120 @@ export default function LiveTV() {
     };
   }, [activeChannel, isAppUI]);
 
+  // Attach HLS playback in the app shell; the web path keeps the <video><source> markup
+  useEffect(() => {
+    if (!isAppUI || !activeChannel) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    const url = activeChannel.url;
+    let hls = null;
+    let disposed = false;
+    let networkRetried = false;
+    let mediaRetried = false;
+    let playTimer = null;
+
+    setStreamError(false);
+    setVideoLoading(true);
+
+    const onPlaying = () => {
+      clearTimeout(playTimer);
+      setStreamError(false);
+      setVideoLoading(false);
+    };
+
+    const fail = () => {
+      if (disposed) return;
+      clearTimeout(playTimer);
+      setVideoLoading(false);
+      setStreamError(true);
+    };
+
+    const playNative = () => {
+      video.src = url;
+      video.play().catch(() => {});
+    };
+
+    const fallbackToNative = () => {
+      try {
+        hls?.destroy();
+      } catch {
+        // ignore
+      }
+      hls = null;
+      playNative();
+    };
+
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("error", fail);
+    playTimer = setTimeout(fail, 12000);
+
+    (async () => {
+      try {
+        const Hls = (await import("hls.js")).default;
+        if (disposed) return;
+
+        if (Hls.isSupported()) {
+          hls = new Hls({
+            startLevel: 0,
+            maxBufferLength: 10,
+            manifestLoadingTimeOut: 8000,
+            manifestLoadingMaxRetry: 1,
+            levelLoadingTimeOut: 8000,
+            fragLoadingTimeOut: 10000,
+            enableWorker: true,
+          });
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            video.play().catch(() => {});
+          });
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (!data || !data.fatal) return;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !networkRetried) {
+              networkRetried = true;
+              hls.startLoad();
+              return;
+            }
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !mediaRetried) {
+              mediaRetried = true;
+              hls.recoverMediaError();
+              return;
+            }
+            fallbackToNative();
+          });
+          hls.loadSource(url);
+          hls.attachMedia(video);
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          playNative();
+        } else {
+          fail();
+        }
+      } catch {
+        fallbackToNative();
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      clearTimeout(playTimer);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("error", fail);
+      try {
+        hls?.destroy();
+      } catch {
+        // ignore
+      }
+      hls = null;
+      video.removeAttribute("src");
+      video.load();
+      setVideoLoading(false);
+    };
+  }, [isAppUI, activeChannel, retryNonce]);
+
+  // Refresh the app recent-searches chips when the field opens
+  useEffect(() => {
+    if (isAppUI && searchOpen) setRecentChips(recentSearches.getRecent(LIVE_RECENT_KEY));
+  }, [isAppUI, searchOpen]);
+
   const visibleChannels = searchTerm.trim()
     ? channels.filter((c) => c.name.toLowerCase().includes(searchTerm.trim().toLowerCase()))
     : channels;
@@ -176,12 +297,33 @@ export default function LiveTV() {
     return { recents, names };
   }, [debouncedTerm, recentItems, channels]);
 
-  const showDropdown = searchOpen && (searchTerm.trim() === "" ? recentItems.length > 0 : (suggestions.recents.length + suggestions.names.length) > 0);
+  const showRecentChips =
+    isAppUI && searchOpen && !searchTerm.trim() && recentChips.length > 0;
+
+  const showDropdown = searchOpen && (searchTerm.trim() === ""
+    ? !showRecentChips && recentItems.length > 0
+    : (suggestions.recents.length + suggestions.names.length) > 0);
 
   const commitSearch = (q) => {
     const v = String(q || "").trim();
-    if (v.length >= 2) addRecent(v);
+    if (v.length >= 2) {
+      addRecent(v);
+      setRecentChips(recentSearches.addRecent(LIVE_RECENT_KEY, v));
+    }
     setSearchTerm(v);
+    setSearchOpen(false);
+  };
+
+  const handleClearRecentChips = () => {
+    recentSearches.clearRecent(LIVE_RECENT_KEY);
+    setRecentChips([]);
+  };
+
+  const pickRecentChip = (q) => {
+    const v = String(q || "").trim();
+    if (!v) return;
+    setSearchTerm(v);
+    setRecentChips(recentSearches.addRecent(LIVE_RECENT_KEY, v));
     setSearchOpen(false);
   };
 
@@ -201,19 +343,30 @@ export default function LiveTV() {
   const player = activeChannel ? (
     <div className="livetv-player-wrapper" ref={playerWrapperRef}>
       <h2>{activeChannel.name}</h2>
-      <video
-        key={`${activeChannel.url}-${retryNonce}`}
-        controls
-        autoPlay
-        playsInline={isAppUI}
-        className="livetv-video"
-        onError={() => {
-          if (isAppUI) setStreamError(true);
-          else alert("Stream unavailable. Try another channel.");
-        }}
-      >
-        <source src={activeChannel.url} type="application/x-mpegURL" />
-      </video>
+      {isAppUI ? (
+        <>
+          <video
+            key={`${activeChannel.url}-${retryNonce}`}
+            ref={videoRef}
+            controls
+            playsInline
+            autoPlay
+            className="livetv-video"
+          />
+          {videoLoading && <span className="livetv-loading">Loading…</span>}
+        </>
+      ) : (
+        <video
+          key={`${activeChannel.url}-${retryNonce}`}
+          controls
+          autoPlay
+          playsInline={isAppUI}
+          className="livetv-video"
+          onError={() => alert("Stream unavailable. Try another channel.")}
+        >
+          <source src={activeChannel.url} type="application/x-mpegURL" />
+        </video>
+      )}
       {isAppUI && streamError && (
         <div className="livetv-stream-error">
           <p>Stream unavailable. Try again.</p>
@@ -292,6 +445,21 @@ export default function LiveTV() {
             )}
           </div>
         )}
+        {showRecentChips && (
+          <div className="recent-panel">
+            <div className="recent-head">
+              <span>Recent</span>
+              <button type="button" className="recent-clear" onClick={handleClearRecentChips}>
+                Clear
+              </button>
+            </div>
+            {recentChips.map((q) => (
+              <button key={q} type="button" className="recent-chip" onClick={() => pickRecentChip(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Active channel player */}
@@ -323,7 +491,7 @@ export default function LiveTV() {
       ) : (
         <div className="livetv-grid">
           {visibleChannels.map((ch, i) => (
-            <div key={`${ch.name}-${i}`} className="channel-card" onClick={() => { if (searchTerm.trim().length >= 2) addRecent(searchTerm.trim()); setActiveChannel(ch); }}>
+            <div key={`${ch.name}-${i}`} className="channel-card" onClick={() => { const q = searchTerm.trim(); if (q.length >= 2) { addRecent(q); setRecentChips(recentSearches.addRecent(LIVE_RECENT_KEY, q)); } setActiveChannel(ch); }}>
               <img src={ch.logo} alt={ch.name} onError={(e) => (e.target.style.display = "none")} />
               <span>{ch.name}</span>
               <span className="live-badge">🔴 LIVE</span>

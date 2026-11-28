@@ -65,6 +65,7 @@ import "./styles/app-pages.css";
 import "./styles/app-admin.css";
 import "./styles/app-settings.css";
 import "./styles/app-notifications.css";
+import "./styles/app-recent.css";
 
 // Microsoft Clarity (opt-in via env)
 const clarityId = import.meta.env.VITE_CLARITY_ID;
