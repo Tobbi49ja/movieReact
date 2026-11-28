@@ -194,3 +194,14 @@ html[data-app="true"] .movie-title {
 html[data-app="true"] .movie-info {
   font-size: clamp(11px, 3vw, 12px);
 }
+
+html[data-app="true"] .movie-card .movie-btn,
+html[data-app="true"] .search-card-poster .search-type-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  max-width: 60%;
+}

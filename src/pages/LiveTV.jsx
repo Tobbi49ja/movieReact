@@ -28,6 +28,10 @@ export default function LiveTV() {
   const [debouncedTerm, setDebouncedTerm] = useState("");
   const searchWrapRef = useRef(null);
   const { items: recentItems, add: addRecent, remove: removeRecent, clear: clearRecent } = useSearchHistory("tobbihub_livetv_recent");
+  const playerWrapperRef = useRef(null);
+  const [streamError, setStreamError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const isAppUI = typeof document !== "undefined" && document.documentElement.dataset.app === "true";
 
   // Fetch category list once on mount
   useEffect(() => {
@@ -115,6 +119,17 @@ export default function LiveTV() {
       cancelled = true;
     };
   }, [searchTerm]);
+
+  // Clear the stream error whenever a different channel is selected
+  useEffect(() => {
+    setStreamError(false);
+  }, [activeChannel]);
+
+  // Bring the inline player into view after it renders (app mode only)
+  useEffect(() => {
+    if (!isAppUI || !activeChannel) return;
+    playerWrapperRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [activeChannel, isAppUI]);
 
   const visibleChannels = searchTerm.trim()
     ? channels.filter((c) => c.name.toLowerCase().includes(searchTerm.trim().toLowerCase()))
@@ -235,18 +250,37 @@ export default function LiveTV() {
 
       {/* Active channel player */}
       {activeChannel && (
-        <div className="livetv-player-wrapper">
+        <div className="livetv-player-wrapper" ref={playerWrapperRef}>
           <h2>{activeChannel.name}</h2>
           <video
-            key={activeChannel.url}
+            key={`${activeChannel.url}-${retryNonce}`}
             controls
             autoPlay
+            playsInline={isAppUI}
             className="livetv-video"
-            onError={() => alert("Stream unavailable. Try another channel.")}
+            onError={() => {
+              if (isAppUI) setStreamError(true);
+              else alert("Stream unavailable. Try another channel.");
+            }}
           >
             <source src={activeChannel.url} type="application/x-mpegURL" />
           </video>
-          <button onClick={() => setActiveChannel(null)}>✕ Close</button>
+          {isAppUI && streamError && (
+            <div className="livetv-stream-error">
+              <p>Stream unavailable. Try again.</p>
+              <button
+                type="button"
+                className="livetv-retry-btn"
+                onClick={() => {
+                  setStreamError(false);
+                  setRetryNonce((n) => n + 1);
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          <button className="livetv-close" onClick={() => setActiveChannel(null)}>✕ Close</button>
         </div>
       )}
 

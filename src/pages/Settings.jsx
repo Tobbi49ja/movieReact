@@ -113,12 +113,12 @@ export default function Settings() {
           aria-checked={dataSaver}
           onClick={toggleDataSaver}
         >
-          <span>Data Saver</span>
+          <span className="settings-label">Data Saver</span>
           <span className={dataSaver ? "app-switch is-on" : "app-switch"} />
         </button>
         <div className="settings-row">
-          <span>Storage used by downloads</span>
-          <span>{formatBytes(usedBytes)}</span>
+          <span className="settings-label">Storage used by downloads</span>
+          <span className="settings-value">{formatBytes(usedBytes)}</span>
         </div>
         <button type="button" className="settings-clear settings-danger" onClick={handleClearDownloads}>
           Clear all downloads
@@ -132,13 +132,13 @@ export default function Settings() {
             <p className="settings-text">{user.name}</p>
             <p className="settings-text">{user.email}</p>
             <button type="button" className="settings-row" onClick={logout}>
-              <span>Logout</span>
+              <span className="settings-label">Logout</span>
               <FiLogOut />
             </button>
           </>
         ) : (
           <Link to="/login" className="settings-row">
-            <span>Login</span>
+            <span className="settings-label">Login</span>
           </Link>
         )}
       </section>
@@ -146,17 +146,17 @@ export default function Settings() {
       <section className="settings-card">
         <h2 className="settings-heading">About</h2>
         <div className="settings-row">
-          <span>App version</span>
-          <span>{version ? `v${version}` : "—"}</span>
+          <span className="settings-label">App version</span>
+          <span className="settings-value">{version ? `v${version}` : "—"}</span>
         </div>
         <div className="settings-row">
-          <span>Latest version</span>
+          <span className="settings-label">Latest version</span>
           {apkUrl ? (
-            <a href={apkUrl} target="_blank" rel="noopener noreferrer">
+            <a className="settings-value" href={apkUrl} target="_blank" rel="noopener noreferrer">
               {latestVersionName || apkUrl}
             </a>
           ) : (
-            <span>{latestVersionName || "—"}</span>
+            <span className="settings-value">{latestVersionName || "—"}</span>
           )}
         </div>
       </section>

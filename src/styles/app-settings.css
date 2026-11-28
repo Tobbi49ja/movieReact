@@ -25,12 +25,13 @@ html[data-app="true"] .settings-card a {
   min-height: 48px;
 }
 
-html[data-app="true"] .settings-card .app-sheet__modes {
+html[data-app="true"] .settings-card .app-sheet__modes,
+html[data-app="true"] .settings-card .settings-modes {
   display: flex;
   gap: 8px;
 }
 
-html[data-app="true"] .settings-danger {
+html[data-app="true"] .settings-clear.settings-danger {
   color: #ff6b6b;
 }
 
@@ -53,7 +54,8 @@ html[data-app="true"] .settings-heading {
   margin: 14px 0 6px;
 }
 
-html[data-app="true"] .settings-row {
+html[data-app="true"] .settings-row,
+html[data-app="true"] .settings-clear {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -65,26 +67,27 @@ html[data-app="true"] .settings-row {
   color: var(--app-text);
   text-decoration: none;
   background: none;
+  border-top: 0;
   border-left: 0;
   border-right: 0;
-  border-top: 0;
   width: 100%;
   text-align: left;
+  box-sizing: border-box;
 }
 
-html[data-app="true"] .settings-card .settings-row:last-child,
-html[data-app="true"] .settings-card .settings-modes:last-child {
+html[data-app="true"] button.settings-row,
+html[data-app="true"] a.settings-row,
+html[data-app="true"] .settings-clear {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+html[data-app="true"] .settings-card > .settings-row:last-child,
+html[data-app="true"] .settings-card > .settings-clear:last-child {
   border-bottom: 0;
 }
 
-html[data-app="true"] .settings-row span:last-child,
-html[data-app="true"] .settings-row a {
-  font-size: 13px;
-  color: var(--app-muted);
-  overflow-wrap: anywhere;
-  text-align: right;
-}
-
+html[data-app="true"] .settings-value,
 html[data-app="true"] .settings-text {
   font-size: 13px;
   color: var(--app-muted);
@@ -116,5 +119,33 @@ html[data-app="true"] .settings-row[href="/login"] {
   color: #fff;
   border: 0;
   justify-content: center;
+}
+
+html[data-app="true"] .settings-modes {
+  display: flex;
+  gap: 8px;
+  padding: 8px 0 12px;
+}
+
+html[data-app="true"] .settings-modes button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+}
+
+html[data-app="true"] .settings-modes button.is-active {
+  background: color-mix(in srgb, var(--app-accent) 20%, transparent);
+  color: var(--app-accent);
+}
+
+html[data-app="true"] .settings-text {
+  font-size: 14px;
+  line-height: 1.4;
 }
 
