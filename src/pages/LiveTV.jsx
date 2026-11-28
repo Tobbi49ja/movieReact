@@ -1,5 +1,6 @@
 import "../styles/livetv.css";
 import { useState, useEffect, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import SEOHelmet from "../components/seo/SEOHelmet";
 import useSearchHistory from "../hooks/useSearchHistory";
 
@@ -131,6 +132,16 @@ export default function LiveTV() {
     playerWrapperRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [activeChannel, isAppUI]);
 
+  // Lock page scroll while the app player overlay is open
+  useEffect(() => {
+    if (!isAppUI || !activeChannel) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [activeChannel, isAppUI]);
+
   const visibleChannels = searchTerm.trim()
     ? channels.filter((c) => c.name.toLowerCase().includes(searchTerm.trim().toLowerCase()))
     : channels;
@@ -186,6 +197,41 @@ export default function LiveTV() {
       setSearchOpen(false);
     }
   };
+
+  const player = activeChannel ? (
+    <div className="livetv-player-wrapper" ref={playerWrapperRef}>
+      <h2>{activeChannel.name}</h2>
+      <video
+        key={`${activeChannel.url}-${retryNonce}`}
+        controls
+        autoPlay
+        playsInline={isAppUI}
+        className="livetv-video"
+        onError={() => {
+          if (isAppUI) setStreamError(true);
+          else alert("Stream unavailable. Try another channel.");
+        }}
+      >
+        <source src={activeChannel.url} type="application/x-mpegURL" />
+      </video>
+      {isAppUI && streamError && (
+        <div className="livetv-stream-error">
+          <p>Stream unavailable. Try again.</p>
+          <button
+            type="button"
+            className="livetv-retry-btn"
+            onClick={() => {
+              setStreamError(false);
+              setRetryNonce((n) => n + 1);
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      <button className="livetv-close" onClick={() => setActiveChannel(null)}>✕ Close</button>
+    </div>
+  ) : null;
 
   return (
     <div className="livetv-page">
@@ -249,40 +295,7 @@ export default function LiveTV() {
       </div>
 
       {/* Active channel player */}
-      {activeChannel && (
-        <div className="livetv-player-wrapper" ref={playerWrapperRef}>
-          <h2>{activeChannel.name}</h2>
-          <video
-            key={`${activeChannel.url}-${retryNonce}`}
-            controls
-            autoPlay
-            playsInline={isAppUI}
-            className="livetv-video"
-            onError={() => {
-              if (isAppUI) setStreamError(true);
-              else alert("Stream unavailable. Try another channel.");
-            }}
-          >
-            <source src={activeChannel.url} type="application/x-mpegURL" />
-          </video>
-          {isAppUI && streamError && (
-            <div className="livetv-stream-error">
-              <p>Stream unavailable. Try again.</p>
-              <button
-                type="button"
-                className="livetv-retry-btn"
-                onClick={() => {
-                  setStreamError(false);
-                  setRetryNonce((n) => n + 1);
-                }}
-              >
-                Retry
-              </button>
-            </div>
-          )}
-          <button className="livetv-close" onClick={() => setActiveChannel(null)}>✕ Close</button>
-        </div>
-      )}
+      {isAppUI && activeChannel ? createPortal(player, document.body) : player}
 
       {/* Category tabs */}
       <div className="livetv-tabs">
