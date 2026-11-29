@@ -86,29 +86,14 @@ if (clarityId) {
     y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
   })(window, document, "clarity", "script", clarityId);
 }
-if (isApp && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    try {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    } catch {}
-  });
-}
-
 if (isApp) {
-  const prefetch = () => {
-    import("./pages/Downloads").catch(() => {});
-    import("./pages/Watchlist").catch(() => {});
-    import("./pages/Settings").catch(() => {});
-    import("./pages/Notifications").catch(() => {});
-  };
-  if (typeof requestIdleCallback === "function") {
-    requestIdleCallback(prefetch, { timeout: 4000 });
-  } else {
-    setTimeout(prefetch, 2000);
-  }
+  try {
+    navigator.serviceWorker?.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+  } catch {}
 }
+const reactRoot = createRoot(document.getElementById("root"));
 const doRender = () => {
-  root.render(
+  reactRoot.render(
     <StrictMode>
       <HelmetProvider>
         <BrowserRouter>
