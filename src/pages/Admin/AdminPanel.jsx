@@ -18,6 +18,8 @@ export default function AdminPanel() {
   const { user, token } = useAuth();
   const [tab, setTab] = useState("overview");
   const [stats, setStats] = useState(null);
+  const [trackingStats, setTrackingStats] = useState(null);
+  const [trackingStatsLoading, setTrackingStatsLoading] = useState(false);
   const [users, setUsers] = useState([]);
   const [userPage, setUserPage] = useState(1);
   const [userPages, setUserPages] = useState(1);
@@ -67,6 +69,18 @@ export default function AdminPanel() {
       setStats(res.data);
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to load stats");
+    }
+  };
+
+  const fetchTrackingStats = async () => {
+    setTrackingStatsLoading(true);
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/stats/summary`, { headers });
+      setTrackingStats(res.data);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to load tracking stats");
+    } finally {
+      setTrackingStatsLoading(false);
     }
   };
 
@@ -147,6 +161,7 @@ export default function AdminPanel() {
   useEffect(() => {
     setLoading(true);
     if (tab === "overview") fetchStats();
+    if (tab === "tracking") fetchTrackingStats();
     if (tab === "users") fetchUsers(1);
     if (tab === "comments") fetchComments(1);
     if (tab === "app") fetchAppConfig();
@@ -257,6 +272,14 @@ export default function AdminPanel() {
           Overview
         </button>
         <button
+          className={`admin-tab ${tab === "tracking" ? "active" : ""}`}
+          onClick={() => setTab("tracking")}
+          role="tab"
+          aria-selected={tab === "tracking"}
+        >
+          Stats
+        </button>
+        <button
           className={`admin-tab ${tab === "users" ? "active" : ""}`}
           onClick={() => setTab("users")}
           role="tab"
@@ -300,6 +323,67 @@ export default function AdminPanel() {
 
       {loading && !stats && !users.length && !comments.length ? (
         <Loader />
+      ) : tab === "tracking" ? (
+        <section className="admin-section" aria-label="Stats">
+          <div className="admin-stats-toolbar">
+            <button
+              className="admin-btn"
+              onClick={fetchTrackingStats}
+              disabled={trackingStatsLoading}
+              aria-label="Refresh stats"
+            >
+              {trackingStatsLoading ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
+          {trackingStatsLoading && !trackingStats && (
+            <p className="admin-stats-loading" role="status">Loading stats…</p>
+          )}
+          <div className="admin-stats-grid admin-tracking-grid">
+            {[
+              { title: "Website visits", key: "visit", hasUniqueDevices: true },
+              { title: "App opens", key: "app_open", hasUniqueDevices: true },
+              { title: "APK downloads", key: "apk_download", hasUniqueDevices: false },
+            ].map((card) => {
+              const values = trackingStats?.[card.key] || {};
+              const periods = [
+                { label: "Total", key: "total" },
+                { label: "Today", key: "today" },
+                { label: "7 days", key: "last7Days" },
+                { label: "30 days", key: "last30Days" },
+              ];
+
+              return (
+                <article className="stat-card admin-tracking-card" key={card.key}>
+                  <h2 className="admin-tracking-title">{card.title}</h2>
+                  <div className="admin-table-wrap">
+                    <table className="admin-table admin-tracking-table">
+                      <thead>
+                        <tr>
+                          <th>Period</th>
+                          <th>Count</th>
+                          {card.hasUniqueDevices && <th>Unique devices</th>}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {periods.map((period) => (
+                          <tr key={period.key}>
+                            <td data-label="Period">{period.label}</td>
+                            <td data-label="Count">{values[period.key] ?? "—"}</td>
+                            {card.hasUniqueDevices && (
+                              <td data-label="Unique devices">
+                                {values.uniqueDeviceIds?.[period.key] ?? "—"}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       ) : tab === "overview" ? (
         <div className="admin-stats-grid">
           {statCards.map((card) => (

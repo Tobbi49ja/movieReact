@@ -60,8 +60,12 @@ function NotificationItem({ item }) {
 }
 
 export default function Notifications() {
-  const { items, loading, error, markAllSeen } = useNotifications();
+  const { items, loading, error, markAllSeen, fetchItems } = useNotifications();
   const markedRef = useRef(false);
+
+  useEffect(() => {
+    fetchItems({ force: true });
+  }, [fetchItems]);
 
   useEffect(() => {
     if (!loading && items.length > 0 && !markedRef.current) {

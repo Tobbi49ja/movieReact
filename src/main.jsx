@@ -7,10 +7,20 @@ import App from "./App.jsx";
 import { AuthProvider } from "./context/AuthContext";
 import { isNativeApp } from "./utils/platform";
 import { isApp } from "./lib/platform";
+import { track } from "./lib/track";
 
 const devForce = import.meta.env.DEV && (new URLSearchParams(location.search).get("app") === "1" || sessionStorage.getItem("forceApp") === "1");
 if (devForce) sessionStorage.setItem("forceApp", "1");
 if (isApp || devForce) document.documentElement.setAttribute("data-app", "true");
+
+try {
+  if (!sessionStorage.getItem("tb_stats_tracked")) {
+    sessionStorage.setItem("tb_stats_tracked", "1");
+    track(isApp ? "app_open" : "visit");
+  }
+} catch {
+  track(isApp ? "app_open" : "visit");
+}
 
 if (isNativeApp()) {
   try {
@@ -64,7 +74,7 @@ import "./styles/app-watch.css";
 import "./styles/app-pages.css";
 import "./styles/app-admin.css";
 import "./styles/app-settings.css";
-import "./styles/app-notifications.css";
+import "./styles/app-network.css";
 import "./styles/app-recent.css";
 
 // Microsoft Clarity (opt-in via env)
@@ -76,7 +86,27 @@ if (clarityId) {
     y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
   })(window, document, "clarity", "script", clarityId);
 }
-const root = createRoot(document.getElementById("root"));
+if (isApp && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    try {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    } catch {}
+  });
+}
+
+if (isApp) {
+  const prefetch = () => {
+    import("./pages/Downloads").catch(() => {});
+    import("./pages/Watchlist").catch(() => {});
+    import("./pages/Settings").catch(() => {});
+    import("./pages/Notifications").catch(() => {});
+  };
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(prefetch, { timeout: 4000 });
+  } else {
+    setTimeout(prefetch, 2000);
+  }
+}
 const doRender = () => {
   root.render(
     <StrictMode>

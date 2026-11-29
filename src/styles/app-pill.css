@@ -1,8 +1,14 @@
+html[data-app="true"] {
+  --app-pill-bottom-offset: 12px;
+  --app-pill-height: calc(48px + 12px + 2px);
+  --tb-update-marquee-height: 36px;
+}
+
 html[data-app="true"] .app-pill {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: calc(var(--app-pill-bottom-offset) + env(safe-area-inset-bottom));
   width: min(calc(100% - 24px), 440px);
   z-index: 50;
   border-radius: 28px;
@@ -71,6 +77,10 @@ html[data-app="true"] .app-with-sidebar {
   padding-left: 0 !important;
   padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important;
   width: 100% !important;
+}
+
+html[data-app="true"].has-update-marquee .app-with-sidebar {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom) + var(--tb-update-marquee-height)) !important;
 }
 
 html[data-app="true"] .app-sheet__overlay {

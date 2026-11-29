@@ -110,6 +110,14 @@ export default function UpdateMarquee() {
     return () => io.disconnect();
   }, [visible]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (root.dataset.app !== "true") return undefined;
+
+    root.classList.toggle("has-update-marquee", visible && Boolean(cfg));
+    return () => root.classList.remove("has-update-marquee");
+  }, [cfg, visible]);
+
   if (!visible || !cfg) return null;
 
   const dismiss = () => {
@@ -141,6 +149,21 @@ export default function UpdateMarquee() {
           padding: 6px 0;
           font-size: 13px;
           width: 100%;
+        }
+        html[data-app="true"] .tb-marquee-wrap {
+          position: fixed;
+          top: auto;
+          left: 0;
+          right: 0;
+          bottom: calc(var(--app-pill-bottom-offset) + var(--app-pill-height) + 8px + env(safe-area-inset-bottom, 0px));
+          z-index: 49;
+          width: auto;
+          height: var(--tb-update-marquee-height);
+          min-height: var(--tb-update-marquee-height);
+          box-sizing: border-box;
+          display: flex;
+          align-items: center;
+          margin: 0;
         }
         .tb-marquee-track {
           display: inline-flex;

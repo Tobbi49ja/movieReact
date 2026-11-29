@@ -7,11 +7,33 @@ const BACKEND_URL =
     : "https://moviereact-zzye.onrender.com");
 
 const SEEN_KEY = "tb_notif_seen";
+const CACHE_KEY = "tb_notif_cache";
 const FETCH_THROTTLE_MS = 60 * 1000;
 
+function readCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+let cachedItems = readCache();
 let seen = readSeen();
 let lastFetchAt = 0;
 const listeners = new Set();
+
+function writeCache(value) {
+  cachedItems = value;
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(value));
+  } catch {
+    // ignore
+  }
+}
 
 function readSeen() {
   try {
@@ -51,27 +73,42 @@ function withUnread(items) {
 }
 
 export default function useNotifications() {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState(() =>
+    cachedItems.length ? withUnread(cachedItems) : []
+  );
+  const [loading, setLoading] = useState(() => !cachedItems.length);
   const [error, setError] = useState(null);
   const fetchingRef = useRef(false);
 
-  const fetchItems = useCallback(async () => {
+  const fetchItems = useCallback(async ({ force = false } = {}) => {
     const now = Date.now();
-    if (fetchingRef.current || now - lastFetchAt < FETCH_THROTTLE_MS) return;
+    if (fetchingRef.current || (!force && now - lastFetchAt < FETCH_THROTTLE_MS)) {
+      if (cachedItems.length) {
+        setItems(withUnread(cachedItems));
+        setLoading(false);
+      }
+      return;
+    }
     fetchingRef.current = true;
     setLoading(true);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/notifications?limit=30`);
+      const res = await fetch(`${BACKEND_URL}/api/notifications?limit=30`, {
+        signal: ctrl.signal,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const list = Array.isArray(data?.items) ? data.items : [];
+      writeCache(list);
       setItems(withUnread(list));
       setError(null);
       lastFetchAt = Date.now();
     } catch (err) {
+      if (cachedItems.length) setItems(withUnread(cachedItems));
       setError(err.message || "Failed to load notifications");
     } finally {
+      clearTimeout(timer);
       fetchingRef.current = false;
       setLoading(false);
     }
@@ -108,5 +145,5 @@ export default function useNotifications() {
     });
   }, []);
 
-  return { items, loading, error, markAllSeen };
+  return { items, loading, error, markAllSeen, fetchItems };
 }
