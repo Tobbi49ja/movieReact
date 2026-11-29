@@ -39,6 +39,7 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 // SEO
 import SEOHelmet from "./components/seo/SEOHelmet";
 
+import UpdateMarquee from "./components/UpdateMarquee";
 import AppNetworkBanner from "./components/AppNetworkBanner";
 import AppBackButton from "./components/AppBackButton";
 import BottomNav from './components/BottomNav';

@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { notifyDownloadDone } from './notify';
+import { getDownloads, addDownload, updateDownload } from './downloads';
 
 const Downloader = registerPlugin('Downloader');
 
@@ -24,7 +24,6 @@ let initialized = false;
 let handles = [];
 
 function mergeItem(item = {}) {
-  const { getDownloads, addDownload, updateDownload } = require('./downloads');
   const existing = getDownloads().find((d) => d.id === item.id);
   const patch = {
     id: item.id,
