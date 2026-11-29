@@ -74,6 +74,7 @@ import "./styles/app-watch.css";
 import "./styles/app-pages.css";
 import "./styles/app-admin.css";
 import "./styles/app-settings.css";
+import "./styles/app-notifications.css";
 import "./styles/app-network.css";
 import "./styles/app-recent.css";
 

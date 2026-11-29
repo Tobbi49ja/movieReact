@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import axios from "axios";
 import { openExternal } from "../utils/openExternal";
 import { isNativeApp } from "../utils/platform";
+import { isApp } from "../lib/platform";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL ||
@@ -134,6 +136,20 @@ export default function UpdateMarquee() {
     else window.location.href = url;
   };
 
+  const marquee = (
+    <div className="tb-marquee-wrap">
+      <div ref={ref} className="tb-marquee-track">
+        {[0, 1].map((repeat) => (
+          <div key={repeat} style={{ display: "inline-flex", alignItems: "center", gap: 16 }}>
+            <span>{text}</span>
+            <button onClick={action} style={{ cursor: "pointer" }}>{btn}</button>
+            <button onClick={dismiss} style={{ cursor: "pointer" }}>×</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <>
       <style>{`
@@ -179,17 +195,7 @@ export default function UpdateMarquee() {
           .tb-marquee-track { animation: none; transform: none; }
         }
       `}</style>
-      <div className="tb-marquee-wrap">
-        <div ref={ref} className="tb-marquee-track">
-          {[0, 1].map((repeat) => (
-            <div key={repeat} style={{ display: "inline-flex", alignItems: "center", gap: 16 }}>
-              <span>{text}</span>
-              <button onClick={action} style={{ cursor: "pointer" }}>{btn}</button>
-              <button onClick={dismiss} style={{ cursor: "pointer" }}>×</button>
-            </div>
-          ))}
-        </div>
-      </div>
+      {isApp ? createPortal(marquee, document.body) : marquee}
     </>
   );
 }
