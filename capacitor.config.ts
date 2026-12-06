@@ -6,9 +6,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#000000',
   server: {
-    url: 'https://moviereact-zzye.onrender.com',
-    cleartext: false,
     allowNavigation: ['moviereact-zzye.onrender.com'],
+    androidScheme: 'https',
   },
   android: {
     allowMixedContent: false,

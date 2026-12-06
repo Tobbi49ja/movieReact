@@ -23,9 +23,11 @@ const SearchResults = lazy(() => import("./pages/SearchResults"));
 const WatchPage = lazy(() => import("./pages/WatchPage"));
 const TVShowWatchPage = lazy(() => import("./pages/TVShowWatchPage"));
 const Sitemap = lazy(() => import("./pages/Sitemap"));
-const Terms = lazy(() => import("./pages/Terms"));
+const Legal = lazy(() => import("./pages/Legal"));
 const Contact = lazy(() => import("./pages/Contact"));
+const Faq = lazy(() => import("./pages/Faq"));
 const About = lazy(() => import("./pages/About"));
+const History = lazy(() => import("./pages/History"));
 const ErrorPage = lazy(() => import("./pages/ErrorPage"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
@@ -89,9 +91,13 @@ function App() {
 
           {/* Others */}
           <Route path="/sitemap" element={<Sitemap />} />
-          <Route path="/terms" element={<Terms />} />
+          <Route path="/terms" element={<Legal doc="terms" />} />
+          <Route path="/privacy" element={<Legal doc="privacy" />} />
+          <Route path="/copyright" element={<Legal doc="copyright" />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/faq" element={<Faq />} />
           <Route path="/about" element={<About />} />
+          <Route path="/history" element={<History />} />
           <Route path="/watch/:id" element={<WatchPage />} />
           <Route path="/tv/:id" element={<TVShowWatchPage />} />
 

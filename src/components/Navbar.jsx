@@ -28,12 +28,13 @@ export default function Navbar() {
     else addWebRecent(q);
   };
 
-  const { results, loading, clean } = useMovieSuggest(searchTerm);
+  const { mode, setMode } = useContentMode();
+
+  const { results, loading, clean } = useMovieSuggest(searchTerm, mode);
 
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuth();
-  const { mode, setMode } = useContentMode();
 
   // Toggle mobile nav
   const toggleNav = () => setNavOpen(!navOpen);

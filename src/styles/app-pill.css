@@ -1,7 +1,16 @@
 html[data-app="true"] {
-  --app-pill-bottom-offset: 12px;
-  --app-pill-height: calc(48px + 12px + 2px);
-  --tb-update-marquee-height: 36px;
+  background: var(--app-bg, #0a0a0c);
+}
+
+html[data-app="true"] body {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+html[data-app="true"].tb-immersive body {
+  padding: 0;
 }
 
 html[data-app="true"] .app-pill {
@@ -108,7 +117,7 @@ html[data-app="true"] .app-sheet {
   overflow: auto;
   border-radius: 24px 24px 0 0;
   padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
-  background: var(--app-surface);
+  background: #121214;
   color: var(--app-text, #fff);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -121,12 +130,32 @@ html[data-app="true"] .app-sheet[data-state="closed"] {
   animation: app-sheet-slide-down 0.28s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+html[data-app="true"] .app-sheet::-webkit-scrollbar {
+  width: 3px;
+}
+
+html[data-app="true"] .app-sheet::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+}
+
 html[data-app="true"] .app-sheet__grabber {
-  width: 36px;
+  width: 32px;
   height: 4px;
   border-radius: 2px;
   margin: 0 auto 12px;
-  background: rgba(255, 255, 255, 0.2);
+  background: #48484A;
+}
+
+html[data-app="true"] .app-sheet__card {
+  background: #1C1C1F;
+  border-radius: 16px;
+  margin: 0 0 12px;
+  overflow: hidden;
+}
+
+html[data-app="true"] .app-sheet__card > * + * {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 html[data-app="true"] .app-sheet__row {
@@ -147,6 +176,118 @@ html[data-app="true"] .app-sheet__row {
 
 html[data-app="true"] .app-sheet__row:active {
   background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-app="true"] .app-sheet__accordion-section {
+  margin-top: 8px;
+}
+
+html[data-app="true"] .app-sheet__accordion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: 14px;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+html[data-app="true"] .app-sheet__accordion-header:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-app="true"] .app-sheet__accordion-header[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-app="true"] .app-sheet__accordion-chevron {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  transition: transform 0.28s ease;
+}
+
+html[data-app="true"] .app-sheet__accordion-header[aria-expanded="true"] .app-sheet__accordion-chevron {
+  transform: rotate(180deg);
+}
+
+html[data-app="true"] .acc-body {
+  animation: app-acc-body-in 150ms ease;
+}
+
+@keyframes app-acc-body-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+html[data-app="true"] .app-sheet__confirm-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-app="true"] .app-sheet__confirm-panel {
+  background: var(--app-surface);
+  color: var(--app-text, #fff);
+  border-radius: 16px;
+  padding: 20px 24px;
+  max-width: 280px;
+  width: 80%;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+}
+
+html[data-app="true"] .app-sheet__confirm-panel p {
+  margin: 0 0 16px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+html[data-app="true"] .app-sheet__confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+html[data-app="true"] .app-sheet__confirm-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 0;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-app="true"] .app-sheet__confirm-btn--primary {
+  background: var(--app-accent, #e50914);
+}
+
+html[data-app="true"] .app-sheet__confirm-btn:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+html[data-app="true"] .app-sheet__confirm-btn--primary:active {
+  background: color-mix(in srgb, var(--app-accent, #e50914) 85%, transparent);
 }
 
 html[data-app="true"] .app-sheet__modes {
@@ -196,6 +337,13 @@ html[data-app="true"] .app-switch.is-on {
 
 html[data-app="true"] .app-switch.is-on::after {
   transform: translateX(18px);
+}
+
+html[data-app="true"] .app-sheet__footer {
+  text-align: center;
+  font-size: 12px;
+  color: var(--app-muted, #8b8b99);
+  padding: 8px 0 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -250,4 +398,9 @@ html[data-app="true"] .app-switch.is-on::after {
   to {
     transform: translateY(100%);
   }
+}
+
+html[data-app="true"] .app-pill {
+  top: auto !important;
+  bottom: calc(var(--app-pill-bottom-offset, 14px) + env(safe-area-inset-bottom, 0px)) !important;
 }

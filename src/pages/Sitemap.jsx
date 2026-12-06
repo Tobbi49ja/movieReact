@@ -37,6 +37,7 @@ export default function Sitemap() {
             <ul>
               <li><Link to="/contact">Contact Us</Link></li>
               <li><Link to="/terms">Terms of Service</Link></li>
+              <li><Link to="/faq">FAQ</Link></li>
             </ul>
           </div>
 

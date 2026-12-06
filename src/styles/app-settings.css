@@ -58,6 +58,9 @@ html[data-app="true"] .settings-label {
   font-size: 15px;
   color: var(--app-text);
 }
+html[data-app="true"] .settings-label {
+  padding-left:12px;
+}
 html[data-app="true"] .settings-value {
   flex: 0 0 auto;
   font-size: 13px;

@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { getDownloads, addDownload, updateDownload } from './downloads';
+import { notifyDownloadDone } from './notify';
 
 const Downloader = registerPlugin('Downloader');
 

@@ -6,6 +6,7 @@ import { useContentMode } from "../context/ContentModeContext";
 import { tmdbImg, tmdbImgSrcSet } from "../utils/tmdb";
 import SearchSuggestions from "../components/SearchSuggestions";
 import useMovieSuggest from "../hooks/useMovieSuggest";
+import { parseIntent, todayISO } from "../lib/latestIntent";
 
 const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
 
@@ -33,7 +34,7 @@ export default function SearchResults() {
   const inputRef = useRef(null);
   const firstMount = useRef(true);
 
-  const { results: suggestions, loading: suggestLoading, clean } = useMovieSuggest(inputValue);
+  const { results: suggestions, loading: suggestLoading, clean } = useMovieSuggest(inputValue, mode);
 
   // Trigger fade animation only when mode actually changes (not on first mount)
   useEffect(() => {
@@ -85,39 +86,94 @@ export default function SearchResults() {
           const data = await res.json();
           const nollywood = (Array.isArray(data?.results) ? data.results : []).map((m) => ({
             ...m,
-            media_type: "movie",
+            media_type: m.media_type || "movie",
             source: "nollywood",
           }));
           setResults(nollywood);
         } else {
-          const [movieRes, tvRes] = await Promise.all([
-            fetch(
-              `https://api.themoviedb.org/3/search/movie?api_key=${TMDB_KEY}&query=${encodeURIComponent(query)}&include_adult=false`,
-              { signal: controller.signal }
-            ),
-            fetch(
-              `https://api.themoviedb.org/3/search/tv?api_key=${TMDB_KEY}&query=${encodeURIComponent(query)}&include_adult=false`,
-              { signal: controller.signal }
-            ),
-          ]);
+          const intent = parseIntent(query);
+          const today = todayISO();
 
-          const [movieData, tvData] = await Promise.all([
-            movieRes.json(),
-            tvRes.json(),
-          ]);
+          if (intent.isLatest) {
+            const movieParams = new URLSearchParams({
+              api_key: TMDB_KEY,
+              language: "en-US",
+              sort_by: "primary_release_date.desc",
+              "primary_release_date.lte": today,
+              "vote_count.gte": "1",
+              with_origin_country: "US",
+            });
+            const tvParams = new URLSearchParams({
+              api_key: TMDB_KEY,
+              language: "en-US",
+              sort_by: "first_air_date.desc",
+              "first_air_date.lte": today,
+              "vote_count.gte": "1",
+              with_origin_country: "US",
+            });
+            if (intent.year) {
+              movieParams.set("primary_release_year", intent.year);
+              tvParams.set("first_air_date_year", intent.year);
+            }
 
-          const movies = (Array.isArray(movieData?.results) ? movieData.results : [])
-            .map((m) => ({ ...m, media_type: "movie" }));
+            const [movieRes, tvRes] = await Promise.all([
+              fetch(
+                `https://api.themoviedb.org/3/discover/movie?${movieParams.toString()}`,
+                { signal: controller.signal }
+              ),
+              fetch(
+                `https://api.themoviedb.org/3/discover/tv?${tvParams.toString()}`,
+                { signal: controller.signal }
+              ),
+            ]);
 
-          const shows = (Array.isArray(tvData?.results) ? tvData.results : [])
-            .map((t) => ({ ...t, media_type: "tv" }));
+            const [movieData, tvData] = await Promise.all([
+              movieRes.json(),
+              tvRes.json(),
+            ]);
 
-          // Sort by popularity (TMDB provides a popularity score)
-          const combined = [...movies, ...shows].sort(
-            (a, b) => (b.popularity || 0) - (a.popularity || 0)
-          );
+            const movies = (Array.isArray(movieData?.results) ? movieData.results : [])
+              .map((m) => ({ ...m, media_type: "movie" }));
 
-          setResults(combined);
+            const shows = (Array.isArray(tvData?.results) ? tvData.results : [])
+              .map((t) => ({ ...t, media_type: "tv" }));
+
+            const combined = [...movies, ...shows].sort(
+              (a, b) => (b.popularity || 0) - (a.popularity || 0)
+            );
+
+            setResults(combined);
+          } else {
+            const searchTerm = intent.rest || query;
+            const [movieRes, tvRes] = await Promise.all([
+              fetch(
+                `https://api.themoviedb.org/3/search/movie?api_key=${TMDB_KEY}&query=${encodeURIComponent(searchTerm)}&include_adult=false`,
+                { signal: controller.signal }
+              ),
+              fetch(
+                `https://api.themoviedb.org/3/search/tv?api_key=${TMDB_KEY}&query=${encodeURIComponent(searchTerm)}&include_adult=false`,
+                { signal: controller.signal }
+              ),
+            ]);
+
+            const [movieData, tvData] = await Promise.all([
+              movieRes.json(),
+              tvRes.json(),
+            ]);
+
+            const movies = (Array.isArray(movieData?.results) ? movieData.results : [])
+              .map((m) => ({ ...m, media_type: "movie" }));
+
+            const shows = (Array.isArray(tvData?.results) ? tvData.results : [])
+              .map((t) => ({ ...t, media_type: "tv" }));
+
+            // Sort by popularity (TMDB provides a popularity score)
+            const combined = [...movies, ...shows].sort(
+              (a, b) => (b.popularity || 0) - (a.popularity || 0)
+            );
+
+            setResults(combined);
+          }
         }
       } catch (err) {
         if (err.name !== "AbortError") console.error("Search error:", err);

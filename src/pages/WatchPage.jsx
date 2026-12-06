@@ -2,6 +2,7 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
 import axios from "axios";
 import { io } from "socket.io-client";
 import Loader from "../components/Loader";
@@ -18,6 +19,7 @@ import SEOHelmet from "../components/seo/SEOHelmet";
 const AppPromptModal = lazy(() => import("../components/AppPromptModal"));
 import StarRating from "../components/StarRating";
 import { useContinueWatching } from "../hooks/useContinueWatching";
+import { setImmersiveView } from "../lib/immersiveView";
 import { useInView } from "../hooks/useInView";
 import { cachedAxiosGet, invalidate } from "../utils/cachedAxios";
 import { tmdbImg, tmdbImgSrcSet, tmdbImgForDataSaver, tmdbImgSrcSetForDataSaver } from "../utils/tmdb";
@@ -30,6 +32,7 @@ import { isApp, NATIVE_POPUP_GUARD } from "../lib/platform";
 import { PROVIDER_SOURCES, getDownloadProviderId, buildProviderEmbedUrl } from "../lib/providerUrls";
 import { resolveForProvider } from "../lib/resolver";
 import { checkConnection } from "../utils/netCheck";
+import { enterFullscreen, exitFullscreen } from "../lib/immersive";
 
 // -----------------------------
 // Dynamic backend URL
@@ -65,6 +68,11 @@ export default function WatchPage() {
   const foundStreamsRef = useRef([]);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [isImmersive, setIsImmersive] = useState(false);
+  useEffect(() => {
+    setImmersiveView(isImmersive);
+    return () => setImmersiveView(false);
+  }, [isImmersive]);
   const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
   const { enabled: dataSaver } = useDataSaver();
   const downloads = useDownloads();
@@ -83,6 +91,13 @@ export default function WatchPage() {
     else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
     else if (el.msRequestFullscreen) el.msRequestFullscreen();
+  };
+
+  const toggleImmersive = () => {
+    const next = !isImmersive;
+    setIsImmersive(next);
+    if (next) enterFullscreen();
+    else exitFullscreen();
   };
 
   const reloadPlayer = () => {
@@ -142,30 +157,47 @@ export default function WatchPage() {
     return () => controller.abort();
   }, [id, TMDB_KEY]);
 
+  // -----------------------------
+  // Continue watching — save once after 10s of playback
+  // -----------------------------
+  const { saveProgress } = useContinueWatching();
+  const lastSavedKeyRef = useRef(null);
+
+  useEffect(() => {
+    if (!movie?.title || !movie?.poster_path) return undefined;
+    const season = undefined;
+    const episode = undefined;
+    const key = `movie:${id}:${season}:${episode}`;
+    if (lastSavedKeyRef.current === key) return undefined;
+    const timer = setTimeout(() => {
+      lastSavedKeyRef.current = key;
+      saveProgress({
+        id,
+        title: movie.title,
+        poster: tmdbImg(movie.poster_path, "w342", "poster"),
+        mediaType: "movie",
+        season,
+        episode,
+        progress: 0,
+        timestamp: Date.now(),
+      });
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [id, movie?.title, movie?.poster_path]);
+
   // Prefetch the download scan ~8s after the page opens (native app only), so the
   // Download sheet can join the in-flight scan instead of starting a new one.
   // Skipped while the sheet is open; if the title changes the old prefetch is allowed
   // to finish and a new one starts for the new title.
   useEffect(() => {
-    console.log("[dl-stage] prefetch effect", {
-      isApp,
-      tmdbId: movie?.id ?? id,
-      season: undefined,
-      episode: undefined,
-      activeSource,
-      isDownloadModalOpen,
-    });
-    if (!isApp) {
-      console.log("[dl-stage] prefetch skip: not app");
-      return undefined;
+        if (!isApp) {
+            return undefined;
     }
     if (!movie?.id) {
-      console.log("[dl-stage] prefetch skip: no id");
-      return undefined;
+            return undefined;
     }
     if (isDownloadModalOpen) {
-      console.log("[dl-stage] prefetch skip: modal open");
-      return undefined;
+            return undefined;
     }
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -173,30 +205,41 @@ export default function WatchPage() {
       try {
         const connection = await checkConnection();
         if (cancelled || !connection.ok) {
-          console.log("[dl-stage] prefetch skip: offline");
-          return;
+                    return;
         }
         const playbackProviderId = PROVIDER_SOURCES[activeSource]?.id;
         const providerId = getDownloadProviderId(playbackProviderId);
         if (!providerId) {
-          console.log("[dl-stage] prefetch skip: no provider");
-          return;
+                    return;
         }
         const media = { tmdbId: movie?.id ?? id, type: "movie" };
-        console.log("[dl-stage] prefetch start");
-        console.log("[dl-stage] key", `${providerId}::${buildProviderEmbedUrl({ provider: providerId, ...media })}`);
-        await resolveForProvider(providerId, media, {});
+                        await resolveForProvider(providerId, media, {});
       } catch {
         /* silent — prefetch must never disrupt playback */
       }
     }, 8000);
-    console.log("[dl-stage] prefetch scheduled");
-    return () => {
+        return () => {
       cancelled = true;
       clearTimeout(timer);
-      console.log("[dl-stage] prefetch timer cleared");
-    };
+          };
   }, [isApp, movie?.id, activeSource, isDownloadModalOpen]);
+
+  useEffect(() => {
+    if (!isApp) return;
+    const sub = App.addListener("backButton", () => {
+      if (isImmersive) {
+        setIsImmersive(false);
+        exitFullscreen();
+      }
+    });
+    return () => sub.remove();
+  }, [isImmersive]);
+
+  useEffect(() => {
+    return () => {
+      if (isImmersive) exitFullscreen();
+    };
+  }, [isImmersive]);
 
   useEffect(() => {
     setIframeLoaded(false);
@@ -528,10 +571,48 @@ export default function WatchPage() {
         >
           ←
         </button>
+        {isApp && (
+          <button
+            type="button"
+            onClick={toggleImmersive}
+            aria-label={isImmersive ? "Exit immersive" : "Enter immersive"}
+            style={{
+              position: "fixed",
+              top: "calc(env(safe-area-inset-top, 0px) + 12px)",
+              right: "12px",
+              width: 44,
+              height: 44,
+              borderRadius: "50%",
+              border: "1px solid rgba(255,255,255,0.12)",
+              background: "rgba(15, 23, 42, 0.72)",
+              color: "#f8fafc",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 22,
+              lineHeight: 1,
+              cursor: "pointer",
+              zIndex: 2000,
+              boxShadow: "0 8px 20px rgba(15, 23, 42, 0.3)",
+            }}
+          >
+            {isImmersive ? "✕" : "⛶"}
+          </button>
+        )}
 
         <div className="video-container">
           <div
-            style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '80svh' }}
+            style={{
+              position: isImmersive ? "fixed" : "relative",
+              inset: isImmersive ? 0 : undefined,
+              width: isImmersive ? "100%" : "100%",
+              height: isImmersive ? "100%" : undefined,
+              minHeight: isImmersive ? "100vh" : undefined,
+              maxHeight: isImmersive ? undefined : "80svh",
+              aspectRatio: isImmersive ? undefined : "16/9",
+              zIndex: isImmersive ? 2147483647 : undefined,
+              background: isImmersive ? "#000" : undefined,
+            }}
             ref={playerWrapRef}
             onClick={() => {
               if (iframeLoaded) reloadPlayer();
@@ -734,6 +815,8 @@ export default function WatchPage() {
           tmdbId={movie?.id ?? id}
           type="movie"
           title={movie?.title || movie?.original_title || "Movie"}
+          releaseDate={movie.release_date}
+          runtime={movie.runtime}
           poster={movie?.poster_path ? tmdbImg(movie?.poster_path, "w342", "poster") : ""}
           providerId={src?.id || ""}
           onProviderChange={(nextProviderId) => {

@@ -4,7 +4,21 @@ export function isNativeApp() {
   return typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.();
 }
 
-export const APP_URL = import.meta.env.VITE_APP_URL || "https://moviereact-zzye.onrender.com";
+export const APP_URL = (() => {
+  const raw = import.meta.env.VITE_APP_URL;
+  if (!raw) return "https://moviereact-zzye.onrender.com";
+  try {
+    const u = new URL(raw);
+    return u.href;
+  } catch {
+    // Relative value (e.g. "/app/") — resolve against the render origin.
+    try {
+      return new URL(raw, "https://moviereact-zzye.onrender.com").href;
+    } catch {
+      return "https://moviereact-zzye.onrender.com";
+    }
+  }
+})();
 
 const STORAGE_KEY = "tb_datasaver";
 const DEFAULT_ON = true;

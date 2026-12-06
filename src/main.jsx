@@ -8,6 +8,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { isNativeApp } from "./utils/platform";
 import { isApp } from "./lib/platform";
 import { track } from "./lib/track";
+import { initPush } from "./lib/push";
 
 const devForce = import.meta.env.DEV && (new URLSearchParams(location.search).get("app") === "1" || sessionStorage.getItem("forceApp") === "1");
 if (devForce) sessionStorage.setItem("forceApp", "1");
@@ -125,3 +126,7 @@ try {
 } catch {
   doRender();
 }
+
+try {
+  initPush();
+} catch {}

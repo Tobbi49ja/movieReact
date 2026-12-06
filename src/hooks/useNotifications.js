@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cachedGet } from "../lib/apiCache";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL ||
@@ -8,6 +9,7 @@ const BACKEND_URL =
 
 const SEEN_KEY = "tb_notif_seen";
 const CACHE_KEY = "tb_notif_cache";
+const NOTIF_TTL_MS = 24 * 60 * 60 * 1000;
 const FETCH_THROTTLE_MS = 60 * 1000;
 
 function readCache() {
@@ -94,14 +96,20 @@ export default function useNotifications() {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/notifications?limit=30`, {
-        signal: ctrl.signal,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const list = Array.isArray(data?.items) ? data.items : [];
-      writeCache(list);
-      setItems(withUnread(list));
+      const list = await cachedGet(
+        `${BACKEND_URL}/api/notifications?limit=30`,
+        () =>
+          fetch(`${BACKEND_URL}/api/notifications?limit=30`, { signal: ctrl.signal }).then(
+            (res) => {
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              return res.json();
+            }
+          ),
+        { ttlMs: NOTIF_TTL_MS }
+      );
+      const itemsList = Array.isArray(list?.items) ? list.items : Array.isArray(list) ? list : [];
+      writeCache(itemsList);
+      setItems(withUnread(itemsList));
       setError(null);
       lastFetchAt = Date.now();
     } catch (err) {

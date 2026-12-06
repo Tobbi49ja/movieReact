@@ -28,7 +28,10 @@ export default function Footer() {
 
         <nav className="social-info" aria-label="Footer navigation">
           <p className="tobihub-info"><Link to="/sitemap">Sitemap</Link></p>
-          <p className="tobihub-info"><Link to="/terms">Terms of Service</Link></p>
+          <p className="tobihub-info"><Link to="/terms">Terms of Use</Link></p>
+          <p className="tobihub-info"><Link to="/faq">FAQ</Link></p>
+          <p className="tobihub-info"><Link to="/privacy">Privacy Policy</Link></p>
+          <p className="tobihub-info"><Link to="/copyright">Copyright &amp; Takedown</Link></p>
           <p className="tobihub-info"><Link to="/contact">Contact</Link></p>
         </nav>
       </div>

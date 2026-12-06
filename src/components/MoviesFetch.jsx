@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import MovieCard from "./MovieCard";
 import Loader from "./Loader";
 import { tmdbImg, tmdbImgSrcSet } from "../utils/tmdb";
+import { cachedGet } from "../lib/apiCache";
+
+const TMDB_TTL_MS = 6 * 60 * 60 * 1000;
 
 export default function MoviesFetch({ title, apiUrl, source, modeSwitching, mode }) {
   const [movies, setMovies] = useState([]);
@@ -14,9 +17,14 @@ export default function MoviesFetch({ title, apiUrl, source, modeSwitching, mode
       setLoading(true);
       const url = new URL(apiUrl);
       url.searchParams.set("page", pageNum);
-      const res = await fetch(url.toString());
-      if (!res.ok) throw new Error("Network response was not ok");
-      const data = await res.json();
+      const fullUrl = url.toString();
+      const data = await cachedGet(fullUrl, () => fetch(fullUrl).then((res) => {
+        if (!res.ok) throw new Error("Network response was not ok");
+        return res.json();
+      }), {
+        ttlMs: TMDB_TTL_MS,
+      });
+      if (!data) throw new Error("No data returned");
 
       const results = Array.isArray(data?.results) ? data.results : [];
 

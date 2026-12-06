@@ -1,0 +1,149 @@
+.history-page {
+  padding: 16px 16px calc(110px + env(safe-area-inset-bottom, 0px));
+  color: var(--app-text, #f5f5f5);
+}
+
+.history-heading {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--app-text, #f5f5f5);
+  margin: 0;
+}
+
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.history-clear-btn {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--app-accent, #e50914);
+  background: transparent;
+  color: var(--app-accent, #e50914);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.history-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  background: var(--app-surface, #1c1c1f);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.history-confirm-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: var(--app-text, #f5f5f5);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.history-confirm-btn--primary {
+  border-color: var(--app-accent, #e50914);
+  background: var(--app-accent, #e50914);
+  color: #fff;
+}
+
+.history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 60px 20px;
+  text-align: center;
+  color: var(--app-muted, #8b8b99);
+}
+
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  row-gap: 16px;
+}
+
+@media (orientation: landscape) {
+  .history-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.history-item {
+  position: relative;
+  min-width: 0;
+}
+
+.history-item a {
+  text-decoration: none;
+  color: inherit;
+}
+
+.history-poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--app-surface, #1c1c1f);
+}
+
+.history-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.history-title {
+  font-size: 13px;
+  color: var(--app-text, #f5f5f5);
+  margin: 8px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+}
+
+.history-ep-badge {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--app-muted, #8b8b99);
+}
+
+.history-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.history-remove svg {
+  width: 14px;
+  height: 14px;
+}

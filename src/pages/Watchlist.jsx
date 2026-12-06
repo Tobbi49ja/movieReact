@@ -6,6 +6,7 @@ import MovieCard from "../components/MovieCard";
 import Loader from "../components/Loader";
 import { useAuth } from "../context/AuthContext";
 import SEOHelmet from "../components/seo/SEOHelmet";
+import { cachedGet } from "../lib/apiCache";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL ||
@@ -13,22 +14,29 @@ const BACKEND_URL =
     ? "http://localhost:3001"
     : "https://moviereact-zzye.onrender.com");
 
+const WATCHLIST_TTL_MS = 24 * 60 * 60 * 1000;
+
 export default function Watchlist() {
   const { user, token } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
 
   const authHeaders = { Authorization: `Bearer ${token}` };
 
   const fetchWatchlist = async () => {
     try {
-      const res = await axios.get(`${BACKEND_URL}/api/watchlist`, {
-        headers: authHeaders,
-      });
-      setItems(Array.isArray(res.data) ? res.data : []);
+      const data = await cachedGet(
+        `${BACKEND_URL}/api/watchlist`,
+        () => axios.get(`${BACKEND_URL}/api/watchlist`, { headers: authHeaders }).then((res) => res.data),
+        { ttlMs: WATCHLIST_TTL_MS }
+      );
+      setItems(Array.isArray(data) ? data : []);
+      setOffline(false);
     } catch (err) {
       console.error("Error fetching watchlist:", err);
       toast.error("Failed to load watchlist");
+      setOffline(true);
     } finally {
       setLoading(false);
     }
@@ -39,6 +47,10 @@ export default function Watchlist() {
   }, [user]);
 
   const handleRemove = async (item) => {
+    if (offline) {
+      toast.error("Offline — cached watchlist. Remove unavailable until reconnected.");
+      return;
+    }
     try {
       await axios.delete(
         `${BACKEND_URL}/api/watchlist/${item.tmdbId}?mediaType=${item.mediaType}`,
@@ -83,12 +95,18 @@ export default function Watchlist() {
               <button
                 className="watchlist-remove-btn"
                 onClick={() => handleRemove(item)}
+                disabled={offline}
                 aria-label={`Remove ${item.title} from watchlist`}
               >
-                Remove
+                {offline ? "Offline — cached" : "Remove"}
               </button>
             </div>
           ))}
+          {offline && (
+            <p style={{ color: "#fbbf24", fontSize: "0.85rem", marginTop: "8px", textAlign: "center" }}>
+              Offline — showing cached watchlist. Remove disabled until reconnected.
+            </p>
+          )}
         </div>
       )}
     </main>

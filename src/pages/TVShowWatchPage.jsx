@@ -1,7 +1,9 @@
 // src/pages/TVShowWatchPage.jsx
 import { useParams, useNavigate } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import { setImmersiveView } from "../lib/immersiveView";
 import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
 import axios from "axios";
 import { io } from "socket.io-client";
 import Loader from "../components/Loader";
@@ -18,8 +20,10 @@ const AppPromptModal = lazy(() => import("../components/AppPromptModal"));
 import StarRating from "../components/StarRating";
 import { tmdbImg, tmdbImgSrcSet, tmdbImgForDataSaver, tmdbImgSrcSetForDataSaver } from "../utils/tmdb";
 import { useInView } from "../hooks/useInView";
+import { useContinueWatching } from "../hooks/useContinueWatching";
 import { cachedAxiosGet, invalidate } from "../utils/cachedAxios";
 import { useDataSaver } from "../utils/dataSaver";
+import { useContentMode } from "../context/ContentModeContext";
 import MovieCard from "../components/MovieCard";
 import DownloadSheet from "../components/DownloadSheet";
 import ProviderPlayer from "../components/ProviderPlayer";
@@ -28,6 +32,7 @@ import { isApp, NATIVE_POPUP_GUARD } from "../lib/platform";
 import { PROVIDER_SOURCES, getDownloadProviderId, buildProviderEmbedUrl } from "../lib/providerUrls";
 import { resolveForProvider } from "../lib/resolver";
 import { checkConnection } from "../utils/netCheck";
+import { enterFullscreen, exitFullscreen } from "../lib/immersive";
 
 // -----------------------------
 // Dynamic backend URL
@@ -62,6 +67,11 @@ export default function TVShowWatchPage() {
   const [autoNextCountdown, setAutoNextCountdown] = useState(null);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [similarShows, setSimilarShows] = useState([]);
+  const [isImmersive, setIsImmersive] = useState(false);
+  useEffect(() => {
+    setImmersiveView(isImmersive);
+    return () => setImmersiveView(false);
+  }, [isImmersive]);
 
   const socketRef = useRef(null);
   const trailerRef = useRef(null);
@@ -73,6 +83,7 @@ export default function TVShowWatchPage() {
 
   const inView = useInView(commentsSectionRef, { rootMargin: "300px" });
   const { enabled: dataSaver } = useDataSaver();
+  const { mode } = useContentMode();
   const downloads = useDownloads();
   const localDownload = downloads.find((item) =>
     item.status === "done" &&
@@ -144,11 +155,25 @@ export default function TVShowWatchPage() {
     const controller = new AbortController();
     const fetchSimilar = async () => {
       try {
+        if (mode === "nollywood") {
+          const today = new Date().toISOString().slice(0, 10);
+          const res = await cachedAxiosGet(
+            `https://api.themoviedb.org/3/discover/tv?api_key=${API_KEY}&language=en-US&with_origin_country=NG&sort_by=popularity.desc&first_air_date.lte=${today}&page=1`,
+            { signal: controller.signal }
+          );
+          const list = Array.isArray(res.data?.results)
+            ? res.data.results.filter((s) => String(s.id) !== String(id)).slice(0, 12)
+            : [];
+          setSimilarShows(list);
+          return;
+        }
         const res = await cachedAxiosGet(
           `https://api.themoviedb.org/3/tv/${id}/similar?api_key=${API_KEY}&language=en-US&page=1`,
           { signal: controller.signal }
         );
-        const list = Array.isArray(res.data?.results) ? res.data.results.slice(0, 12) : [];
+        const list = Array.isArray(res.data?.results)
+          ? res.data.results.filter((s) => String(s.id) !== String(id)).slice(0, 12)
+          : [];
         setSimilarShows(list);
       } catch (err) {
         if (err.name !== "AbortError") console.error("Error fetching similar shows:", err);
@@ -156,7 +181,7 @@ export default function TVShowWatchPage() {
     };
     fetchSimilar();
     return () => controller.abort();
-  }, [id, API_KEY, dataSaver, commentsInView]);
+  }, [id, API_KEY, dataSaver, commentsInView, mode]);
   useEffect(() => {
     const controller = new AbortController();
     const fetchEpisodes = async () => {
@@ -180,33 +205,49 @@ export default function TVShowWatchPage() {
     return () => controller.abort();
   }, [selectedSeason, id, API_KEY]);
 
+  // -----------------------------
+  // Continue watching — save once after 10s of playback
+  // -----------------------------
+  const { saveProgress } = useContinueWatching();
+  const lastSavedKeyRef = useRef(null);
+
+  useEffect(() => {
+    if (!show?.name || !show?.poster_path) return undefined;
+    const season = selectedSeason;
+    const episode = selectedEpisode?.episode_number;
+    const key = `tv:${id}:${season}:${episode}`;
+    if (lastSavedKeyRef.current === key) return undefined;
+    const timer = setTimeout(() => {
+      lastSavedKeyRef.current = key;
+      saveProgress({
+        id,
+        title: show.name,
+        poster: tmdbImg(show.poster_path, "w342", "poster"),
+        mediaType: "tv",
+        season,
+        episode,
+        progress: 0,
+        timestamp: Date.now(),
+      });
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [id, show?.name, show?.poster_path, selectedSeason, selectedEpisode?.episode_number]);
+
   // Prefetch the download scan ~8s after the page opens or the episode changes
   // (native app only), so the Download sheet can join the in-flight scan. Only the
   // pending timer is cancelled on change; a running prefetch is allowed to finish.
   useEffect(() => {
-    console.log("[dl-stage] prefetch effect", {
-      isApp,
-      tmdbId: show?.id ?? id,
-      season: selectedSeason,
-      episode: selectedEpisode?.episode_number,
-      activeSource,
-      isDownloadModalOpen,
-    });
-    if (!isApp) {
-      console.log("[dl-stage] prefetch skip: not app");
-      return undefined;
+        if (!isApp) {
+            return undefined;
     }
     if (!show?.id) {
-      console.log("[dl-stage] prefetch skip: no id");
-      return undefined;
+            return undefined;
     }
     if (!selectedEpisode?.episode_number) {
-      console.log("[dl-stage] prefetch skip: no episode");
-      return undefined;
+            return undefined;
     }
     if (isDownloadModalOpen) {
-      console.log("[dl-stage] prefetch skip: modal open");
-      return undefined;
+            return undefined;
     }
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -214,14 +255,12 @@ export default function TVShowWatchPage() {
       try {
         const connection = await checkConnection();
         if (cancelled || !connection.ok) {
-          console.log("[dl-stage] prefetch skip: offline");
-          return;
+                    return;
         }
         const playbackProviderId = PROVIDER_SOURCES[activeSource]?.id;
         const providerId = getDownloadProviderId(playbackProviderId);
         if (!providerId) {
-          console.log("[dl-stage] prefetch skip: no provider");
-          return;
+                    return;
         }
         const media = {
           tmdbId: show?.id ?? id,
@@ -229,19 +268,15 @@ export default function TVShowWatchPage() {
           season: selectedSeason,
           episode: selectedEpisode.episode_number,
         };
-        console.log("[dl-stage] prefetch start");
-        console.log("[dl-stage] key", `${providerId}::${buildProviderEmbedUrl({ provider: providerId, ...media })}`);
-        await resolveForProvider(providerId, media, {});
+                        await resolveForProvider(providerId, media, {});
       } catch {
         /* silent — prefetch must never disrupt playback */
       }
     }, 8000);
-    console.log("[dl-stage] prefetch scheduled");
-    return () => {
+        return () => {
       cancelled = true;
       clearTimeout(timer);
-      console.log("[dl-stage] prefetch timer cleared");
-    };
+          };
   }, [isApp, show?.id, selectedSeason, selectedEpisode?.episode_number, activeSource, isDownloadModalOpen]);
 
   // -----------------------------
@@ -339,6 +374,23 @@ export default function TVShowWatchPage() {
     return () => controller.abort();
   }, [id, commentsInView]);
 
+  useEffect(() => {
+    if (!isApp) return;
+    const sub = App.addListener("backButton", () => {
+      if (isImmersive) {
+        setIsImmersive(false);
+        exitFullscreen();
+      }
+    });
+    return () => sub.remove();
+  }, [isImmersive]);
+
+  useEffect(() => {
+    return () => {
+      if (isImmersive) exitFullscreen();
+    };
+  }, [isImmersive]);
+
   const refetchComments = async () => {
     if (!commentsInView) return;
     try {
@@ -388,6 +440,13 @@ export default function TVShowWatchPage() {
     else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
     else if (el.msRequestFullscreen) el.msRequestFullscreen();
+  };
+
+  const toggleImmersive = () => {
+    const next = !isImmersive;
+    setIsImmersive(next);
+    if (next) enterFullscreen();
+    else exitFullscreen();
   };
 
   const handleTrailerToggle = () => {
@@ -599,9 +658,47 @@ export default function TVShowWatchPage() {
         >
           ←
         </button>
+        {isApp && (
+          <button
+            type="button"
+            onClick={toggleImmersive}
+            aria-label={isImmersive ? "Exit immersive" : "Enter immersive"}
+            style={{
+              position: "fixed",
+              top: "calc(env(safe-area-inset-top, 0px) + 12px)",
+              right: "12px",
+              width: 44,
+              height: 44,
+              borderRadius: "50%",
+              border: "1px solid rgba(255,255,255,0.12)",
+              background: "rgba(15, 23, 42, 0.72)",
+              color: "#f8fafc",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 22,
+              lineHeight: 1,
+              cursor: "pointer",
+              zIndex: 2000,
+              boxShadow: "0 8px 20px rgba(15, 23, 42, 0.3)",
+            }}
+          >
+            {isImmersive ? "✕" : "⛶"}
+          </button>
+        )}
 
         <div className="video-container">
-          <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '80svh' }}>
+          <div style={{
+            position: isImmersive ? "fixed" : "relative",
+            inset: isImmersive ? 0 : undefined,
+            width: isImmersive ? "100%" : "100%",
+            height: isImmersive ? "100%" : undefined,
+            minHeight: isImmersive ? "100vh" : undefined,
+            maxHeight: isImmersive ? undefined : "80svh",
+            aspectRatio: isImmersive ? undefined : "16/9",
+            zIndex: isImmersive ? 2147483647 : undefined,
+            background: isImmersive ? "#000" : undefined,
+          }}>
             {localMediaSrc ? (
               <video
                 key={localMediaSrc}

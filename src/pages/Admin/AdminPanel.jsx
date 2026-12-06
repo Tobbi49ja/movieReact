@@ -32,9 +32,16 @@ export default function AdminPanel() {
     latestVersionCode: 1,
     apkUrl: '',
     updateNotice: '',
+    coffeeUrl: '',
+    contactEmail: '',
+    operatorName: '',
     externalLinks: [],
   });
   const [appMsg, setAppMsg] = useState(null); // {type:'ok'|'err', text}
+  const [legalDoc, setLegalDoc] = useState("terms");
+  const [legalContent, setLegalContent] = useState("");
+  const [legalLoading, setLegalLoading] = useState(false);
+  const [legalMsg, setLegalMsg] = useState(null);
   const [nForm, setNForm] = useState({
     title:'', year:'', genre:'', posterUrl:'',
     streamUrl:'', downloadUrl:'', tmdbId:'', language:'en'
@@ -42,6 +49,11 @@ export default function AdminPanel() {
   const [notifForm, setNotifForm] = useState({ title:'', body:'', type:'announcement', link:'' });
   const [notifMsg, setNotifMsg] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [faqs, setFaqs] = useState([]);
+  const [faqForm, setFaqForm] = useState({ question: '', answer: '', order: 0, published: true });
+  const [editingFaq, setEditingFaq] = useState(null);
+  const [faqMsg, setFaqMsg] = useState(null);
+  const [faqDeleteId, setFaqDeleteId] = useState(null);
 
   const handleAddNollywood = async (e) => {
     e.preventDefault();
@@ -115,10 +127,36 @@ export default function AdminPanel() {
         latestVersionCode: d.latestVersionCode || 1,
         apkUrl: d.apkUrl || '',
         updateNotice: d.updateNotice || '',
+        coffeeUrl: d.coffeeUrl || '',
+        contactEmail: d.contactEmail || '',
+        operatorName: d.operatorName || '',
         externalLinks: Array.isArray(d.externalLinks) ? d.externalLinks : [],
       });
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to load app config');
+    }
+  };
+
+  const fetchLegal = async () => {
+    setLegalLoading(true);
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/legal/${legalDoc}`, { headers });
+      const d = res.data?.data || {};
+      setLegalContent(d.content || '');
+      setLegalLoading(false);
+    } catch (err) {
+      setLegalLoading(false);
+      toast.error(err.response?.data?.error || 'Failed to load legal page');
+    }
+  };
+
+  const handleSaveLegal = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await axios.put(`${BACKEND_URL}/api/legal/${legalDoc}`, { content: legalContent }, { headers });
+      setLegalMsg({ type: 'ok', text: 'Saved.' });
+    } catch (err) {
+      setLegalMsg({ type: 'err', text: err.response?.data?.error || 'Save failed' });
     }
   };
 
@@ -139,6 +177,9 @@ export default function AdminPanel() {
         latestVersionCode: d.latestVersionCode || 1,
         apkUrl: d.apkUrl || '',
         updateNotice: d.updateNotice || '',
+        coffeeUrl: d.coffeeUrl || '',
+        contactEmail: d.contactEmail || '',
+        operatorName: d.operatorName || '',
         externalLinks: Array.isArray(d.externalLinks) ? d.externalLinks : [],
       });
       setAppMsg({type:'ok', text:'Saved. The app picks this up within about a minute.'});
@@ -165,9 +206,20 @@ export default function AdminPanel() {
     if (tab === "users") fetchUsers(1);
     if (tab === "comments") fetchComments(1);
     if (tab === "app") fetchAppConfig();
+    if (tab === "app") fetchLegal();
     if (tab === "notify") fetchNotifications();
+    if (tab === "faq") fetchFaqs();
     setLoading(false);
   }, [tab]);
+
+  const fetchFaqs = async () => {
+    try {
+      const res = await axios.get(`${BACKEND_URL}/api/faq/all`, { headers });
+      setFaqs(res.data?.data || []);
+    } catch (err) {
+      setFaqMsg({ type: 'err', text: err.response?.data?.error || 'Failed to load FAQ' });
+    }
+  };
 
   const handlePromote = async (userId) => {
     try {
@@ -317,7 +369,15 @@ export default function AdminPanel() {
           role="tab"
           aria-selected={tab === "notify"}
         >
-          Notify
+          Notifications
+        </button>
+        <button
+          className={`admin-tab ${tab === "faq" ? "active" : ""}`}
+          onClick={() => setTab("faq")}
+          role="tab"
+          aria-selected={tab === "faq"}
+        >
+          FAQ
         </button>
       </div>
 
@@ -469,6 +529,38 @@ export default function AdminPanel() {
               onChange={e => setAppConfig({...appConfig, apkUrl: e.target.value})} />
             <input placeholder="Update notice (shown in the app marquee)" value={appConfig.updateNotice}
               onChange={e => setAppConfig({...appConfig, updateNotice: e.target.value})} />
+            <h3>Support and legal</h3>
+            <input placeholder="Buy Me a Coffee link" value={appConfig.coffeeUrl}
+              onChange={e => setAppConfig({...appConfig, coffeeUrl: e.target.value})} />
+            <input placeholder="Contact email" value={appConfig.contactEmail}
+              onChange={e => setAppConfig({...appConfig, contactEmail: e.target.value})} />
+            <input placeholder="Operator name" value={appConfig.operatorName}
+              onChange={e => setAppConfig({...appConfig, operatorName: e.target.value})} />
+            <h3>Legal pages</h3>
+            <select value={legalDoc}
+              onChange={e => { setLegalDoc(e.target.value); fetchLegal(); }}
+              style={{ marginBottom: 8, padding: 6, width: '100%', boxSizing: 'border-box' }}
+            >
+              <option value="terms">Terms of Use</option>
+              <option value="privacy">Privacy Policy</option>
+              <option value="copyright">Copyright &amp; takedown</option>
+            </select>
+            <textarea
+              placeholder="Blank line = new paragraph. Start a line with ## for a heading. {operator} and {email} are filled from the card above. Leave empty to use the built-in default text."
+              value={legalContent}
+              onChange={e => setLegalContent(e.target.value)}
+              rows={8}
+              style={{ width: '100%', boxSizing: 'border-box', marginBottom: 8 }}
+            />
+            <button
+              type="button"
+              onClick={handleSaveLegal}
+              disabled={legalLoading}
+              className="admin-btn"
+            >
+              {legalLoading ? "Saving…" : "Save"}
+            </button>
+            {legalMsg && <p role="status" className={legalMsg.type === 'ok' ? 'admin-msg-ok' : 'admin-msg-err'}>{legalMsg.text}</p>}
             <h3>External Links</h3>
             {(appConfig.externalLinks || []).map((l, i) => (
               <div key={i} className="admin-link-row">
@@ -558,6 +650,57 @@ export default function AdminPanel() {
                       <button className="admin-btn admin-btn-danger" onClick={() => handleDeleteNotification(n._id)}>
                         Delete
                       </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : tab === "faq" ? (
+        <section className="admin-section" aria-label="FAQ">
+          <form className="admin-nollywood-form" onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              if (editingFaq) {
+                await axios.put(`${BACKEND_URL}/api/faq/${editingFaq}`, faqForm, { headers });
+              } else {
+                await axios.post(`${BACKEND_URL}/api/faq`, faqForm, { headers });
+              }
+              setEditingFaq(null);
+              setFaqForm({ question: '', answer: '', order: 0, published: true });
+              fetchFaqs();
+            } catch (err) {
+              setFaqMsg({ type: 'err', text: err.response?.data?.error || 'Failed' });
+            }
+          }}>
+            <input placeholder="Question" value={faqForm.question} onChange={e => setFaqForm({ ...faqForm, question: e.target.value })} required />
+            <textarea placeholder="Answer" value={faqForm.answer} onChange={e => setFaqForm({ ...faqForm, answer: e.target.value })} required />
+            <input type="number" placeholder="Order" value={faqForm.order} onChange={e => setFaqForm({ ...faqForm, order: Number(e.target.value) })} />
+            <label><input type="checkbox" checked={faqForm.published} onChange={e => setFaqForm({ ...faqForm, published: e.target.checked })} /> Published</label>
+            <button type="submit" className="admin-btn">{editingFaq ? 'Update' : 'Add'}</button>
+          </form>
+          {faqMsg && <p className="admin-msg-err">{faqMsg.text}</p>}
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <tbody>
+                {faqs.map((f, i) => (
+                  <tr key={f._id}>
+                    <td>{f.question}</td>
+                    <td>{f.published ? 'Yes' : 'No'}</td>
+                    <td>
+                      <button onClick={() => { setEditingFaq(f._id); setFaqForm({ question: f.question, answer: f.answer, order: f.order, published: f.published }); }}>Edit</button>
+                      {faqDeleteId === f._id ? (
+                        <>
+                          <button onClick={async () => { await axios.delete(`${BACKEND_URL}/api/faq/${f._id}`, { headers }); setFaqDeleteId(null); fetchFaqs(); }}>Confirm</button>
+                          <button onClick={() => setFaqDeleteId(null)}>Cancel</button>
+                        </>
+                      ) : (
+                        <button onClick={() => setFaqDeleteId(f._id)}>Delete</button>
+                      )}
+                      <button onClick={async () => { await axios.put(`${BACKEND_URL}/api/faq/${f._id}`, { published: !f.published }, { headers }); fetchFaqs(); }}>Toggle</button>
+                      <button disabled={i === 0} onClick={async () => { const prev = faqs[i-1]; await axios.put(`${BACKEND_URL}/api/faq/${f._id}`, { order: prev.order }, { headers }); await axios.put(`${BACKEND_URL}/api/faq/${prev._id}`, { order: f.order }, { headers }); fetchFaqs(); }}>Up</button>
+                      <button disabled={i === faqs.length-1} onClick={async () => { const next = faqs[i+1]; await axios.put(`${BACKEND_URL}/api/faq/${f._id}`, { order: next.order }, { headers }); await axios.put(`${BACKEND_URL}/api/faq/${next._id}`, { order: f.order }, { headers }); fetchFaqs(); }}>Down</button>
                     </td>
                   </tr>
                 ))}

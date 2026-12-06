@@ -5,6 +5,9 @@ import { start } from "../lib/downloader";
 import { addDownload } from "../lib/downloads";
 import { getProviderById, getDownloadableProviders, getDownloadProviderId, buildProviderEmbedUrl } from "../lib/providerUrls";
 import { checkConnection } from "../utils/netCheck";
+import { getReleaseInfo, assessQuality } from "../lib/quality";
+
+let cancelResolveTimer = null;
 
 function makeId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
@@ -36,6 +39,8 @@ export default function DownloadSheet({
   season,
   episode,
   title,
+  releaseDate,
+  runtime,
   poster,
   providerId,
   onProviderChange,
@@ -55,8 +60,11 @@ export default function DownloadSheet({
   const [activeProviderId, setActiveProviderId] = useState(initialProviderId);
   const [triedProviders, setTriedProviders] = useState([]);
   const [softBudgetVisible, setSoftBudgetVisible] = useState(false);
+  const [releaseInfo, setReleaseInfo] = useState(null);
+  const [qualityAssessment, setQualityAssessment] = useState(null);
   const triedRef = useRef(new Set());
   const controllerRef = useRef(null);
+  const retryCountRef = useRef(0);
   const lastResultRef = useRef(null);
   const scanIdRef = useRef(0);
   const scanCtxRef = useRef({});
@@ -64,9 +72,6 @@ export default function DownloadSheet({
   const normalizedType = String(type || "movie").trim() || "movie";
 
   const sheetOpenAtRef = useRef(nowMs());
-  const stageLog = useCallback((event, data) => {
-    console.log(`[dl-stage] ${event} t=+${Math.round(nowMs() - sheetOpenAtRef.current)}ms`, data === undefined ? "" : data);
-  }, []);
 
   scanCtxRef.current = { tmdbId, type: normalizedType, season, episode, onProviderChange };
 
@@ -74,7 +79,6 @@ export default function DownloadSheet({
     const myScanId = scanIdRef.current + 1;
     scanIdRef.current = myScanId;
     const provider = providerIdArg || "";
-    stageLog(`scan #${myScanId} provider=${provider} reason=${reason}`);
 
     controllerRef.current?.abort();
     const controller = new AbortController();
@@ -86,7 +90,6 @@ export default function DownloadSheet({
     let offlineReason = "";
 
     setStatus("preparing");
-    stageLog("stage", "checking");
     setStage("checking");
     setSoftBudgetVisible(false);
     setNote("");
@@ -98,25 +101,15 @@ export default function DownloadSheet({
     setResolverHeaders({});
     lastResultRef.current = null;
 
-    stageLog("checkConnection start");
     const checkStart = nowMs();
     const pingPromise = checkConnection().catch((checkError) => {
-      stageLog("checkConnection threw", { error: String(checkError?.message || checkError) });
-      return { ok: false, reason: "unreachable" };
+        return { ok: false, reason: "unreachable" };
     });
 
     // Start the scan concurrently with the ping. If a matching scan is already in
     // flight (e.g. a background prefetch), resolver.resolveForProvider joins it and we
     // never preempt it — we only abort this component's own controller.
     const resolveStart = nowMs();
-    stageLog("resolveForProvider start", { provider });
-    console.log("[dl-stage] key", `${provider}::${buildProviderEmbedUrl({
-      provider,
-      tmdbId: ctx.tmdbId,
-      type: ctx.type,
-      season: ctx.season,
-      episode: ctx.episode,
-    })}`);
     const scanPromise = resolveForProvider(
       provider,
       { tmdbId: ctx.tmdbId, type: ctx.type, season: ctx.season, episode: ctx.episode },
@@ -124,20 +117,12 @@ export default function DownloadSheet({
     );
 
     const pingDone = pingPromise.then((connection) => {
-      stageLog("checkConnection result", {
-        ok: connection.ok,
-        slow: connection.slow,
-        reason: connection.reason,
-        rtt: connection.rtt,
-        elapsedMs: Math.round(nowMs() - checkStart),
-      });
-      if (!connection.ok) {
+        if (!connection.ok) {
         offlineReason = connection.reason || "unreachable";
         return { offline: true };
       }
       if (!isStale() && !scanSettled) {
-        stageLog("stage", "finding");
-        setStage("finding");
+            setStage("finding");
         if (connection.slow) {
           setNote("Weak connection, scanning may take longer");
         }
@@ -156,18 +141,12 @@ export default function DownloadSheet({
       if (isStale()) return;
       scanSettled = true;
 
-      stageLog("resolveForProvider result", {
-        status: "ok",
-        elapsedMs: Math.round(nowMs() - resolveStart),
-        qualities: Array.isArray(result?.qualities) ? result.qualities.length : 0,
-      });
-
-      stageLog("stage", "qualities");
-      setStage("qualities");
+  
+        setStage("qualities");
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (isStale()) return;
 
-      const nextQualities = Array.isArray(result?.qualities) ? result.qualities : [];
+      const nextQualities = (Array.isArray(result?.qualities) ? result.qualities : []).filter((q) => q && q.url);
       const nextSubtitles = Array.isArray(result?.subtitles) ? result.subtitles : [];
       const sortedQualities = [...nextQualities].sort((a, b) => parseQualityRank(b) - parseQualityRank(a));
 
@@ -191,16 +170,15 @@ export default function DownloadSheet({
               : "Can't reach the server. Check your connection."
           );
         }
+        if (!isSuperseded() && retryCountRef.current < 1) {
+          retryCountRef.current += 1;
+          startScan(provider, "retry-cancel");
+        }
         return;
       }
       if (isStale()) return;
       const isTimeout = loadError?.name === "AbortError" || /timeout/i.test(String(loadError?.message || ""));
-      stageLog("resolveForProvider result", {
-        status: isTimeout ? "timeout" : "error",
-        elapsedMs: Math.round(nowMs() - resolveStart),
-        error: String(loadError?.message || loadError),
-      });
-      console.error("Failed to resolve download sources:", loadError);
+        console.error("Failed to resolve download sources:", loadError);
 
       triedRef.current.add(provider);
       const tried = Array.from(triedRef.current);
@@ -208,11 +186,9 @@ export default function DownloadSheet({
       const hasRemaining = getDownloadableProviders().some((source) => !triedRef.current.has(source.id));
       setError(loadError?.message || "Something went wrong while preparing download options.");
       if (hasRemaining) {
-        stageLog("fallback prompt shown", { providerId: provider, tried });
-        setStatus("prompt");
+            setStatus("prompt");
       } else {
-        stageLog("all providers failed", { providerId: provider, tried });
-        setStatus("exhausted");
+            setStatus("exhausted");
       }
     }
     // Reads everything from refs; identity is stable.
@@ -220,21 +196,47 @@ export default function DownloadSheet({
   }, []);
 
   useEffect(() => {
-    stageLog("sheet open", { provider: providerId || "", type: normalizedType });
+    clearTimeout(cancelResolveTimer);
     startScan(initialProviderId, "open");
     return () => {
+      cancelResolveTimer = setTimeout(() => {
       scanIdRef.current += 1;
       controllerRef.current?.abort();
+      }, 400);
     };
     // Mount only: providerId is captured once at open time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
+    let mounted = true;
+    if (!tmdbId || normalizedType !== "movie") {
+      setReleaseInfo(null);
+      return;
+    }
+    getReleaseInfo(tmdbId).then((info) => {
+      if (mounted) setReleaseInfo(info);
+    });
+    return () => {
+      mounted = false;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tmdbId, normalizedType]);
+
+  useEffect(() => {
+    if (status !== "ready" || !selectedQuality || !releaseInfo) return;
+    const resolution = String(selectedQuality.resolution || "");
+    const heightMatch = resolution.match(/\d+/);
+    const height = heightMatch ? Number(heightMatch[0]) : 0;
+    const bandwidth = Number(selectedQuality.bandwidth ?? selectedQuality.avgBandwidth ?? 0);
+    setQualityAssessment(assessQuality({ releaseDate, info: releaseInfo, height, bandwidth }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, selectedQuality, releaseInfo, releaseDate]);
+
+  useEffect(() => {
     if (status !== "preparing" || stage !== "finding") return undefined;
     const timer = setTimeout(() => {
-      stageLog("soft budget shown", { providerId: activeProviderId });
-      setSoftBudgetVisible(true);
+        setSoftBudgetVisible(true);
     }, 10000);
     return () => clearTimeout(timer);
   }, [status, stage, activeProviderId]);
@@ -272,9 +274,7 @@ export default function DownloadSheet({
   };
 
   const handleSoftTryAnother = () => {
-    stageLog("soft budget: try another provider", { providerId: activeProviderId });
     controllerRef.current?.abort();
-    triedRef.current.add(activeProviderId);
     const tried = Array.from(triedRef.current);
     setTriedProviders(tried);
     const hasRemaining = getDownloadableProviders().some((source) => !triedRef.current.has(source.id));
@@ -568,138 +568,194 @@ export default function DownloadSheet({
 
         {status === "ready" && (
           <>
-            <div style={{ marginBottom: 18 }}>
-              <div style={{ fontWeight: 700, marginBottom: 10 }}>
-                {showBestAvailable ? "Best available" : title || "Download"}
+            {sortedQualities.length === 0 ? (
+              <div style={{ display: "grid", placeItems: "center", gap: 16, minHeight: 180, padding: "12px 0" }}>
+                <div style={{ color: "#d1d5db", lineHeight: 1.5, textAlign: "center" }}>
+                  No stream available for this title
+                </div>
               </div>
-
-              <div style={{ fontSize: 13, color: "#cbd5e1", marginBottom: 8 }}>Quality</div>
-              <div style={{ display: "grid", gap: 8 }}>
-                {sortedQualities.length > 0 ? (
-                  sortedQualities.map((quality) => {
-                    const qualityKey = quality.id || quality.url || JSON.stringify(quality);
-                    const isLive = quality.live === true;
-                    const isEncrypted = quality.encrypted === true;
-                    const isSelected = selectedQuality === quality;
-                    const container = quality.container || "ts";
-                    const codec = quality.codec || "unknown";
-
-                    return (
-                      <label
-                        key={qualityKey}
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "flex-start",
-                          gap: 6,
-                          padding: "12px 14px",
-                          borderRadius: 12,
-                          background: isSelected ? "rgba(59,130,246,0.18)" : "rgba(255,255,255,0.04)",
-                          border: isSelected ? "1px solid rgba(96,165,250,0.6)" : "1px solid rgba(255,255,255,0.06)",
-                          cursor: isLive ? "not-allowed" : "pointer",
-                          opacity: isLive ? 0.55 : 1,
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 12 }}>
-                          <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
-                            <span style={{ fontWeight: 600, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                              {quality.label || "Quality"}
-                            </span>
-                            <span style={{ fontSize: 11, color: "#8892a0", whiteSpace: "nowrap" }}>
-                              {quality.resolution ? `${quality.resolution} · ${codec}` : `${codec}`}
-                            </span>
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                            <span style={{ fontSize: 12, color: "#cbd5e1", whiteSpace: "nowrap" }}>
-                              {formatSize(quality.estBytes)}
-                            </span>
-                            {isEncrypted && (
-                              <span style={{ fontSize: 10, color: "#fbbf24", background: "rgba(251,191,36,0.15)", padding: "2px 6px", borderRadius: 999, whiteSpace: "nowrap" }}>
-                                Encrypted
-                              </span>
-                            )}
-                            {isLive && (
-                              <span style={{ fontSize: 10, color: "#f87171", background: "rgba(248,113,113,0.15)", padding: "2px 6px", borderRadius: 999, whiteSpace: "nowrap" }}>
-                                Live
-                              </span>
-                            )}
-                            <input
-                              type="radio"
-                              name="download-quality"
-                              checked={isSelected}
-                              onChange={() => isLive ? undefined : setSelectedQuality(quality)}
-                              disabled={isLive}
-                              style={{ accentColor: "#60a5fa", width: 18, height: 18 }}
-                            />
-                          </div>
-                        </div>
-                        {isLive && (
-                          <span style={{ fontSize: 11, color: "#f87171" }}>
-                            Live streams can't be downloaded
-                          </span>
-                        )}
-                      </label>
-                    );
-                  })
-                ) : (
-                  <div style={{ color: "#d1d5db", opacity: 0.8 }}>No quality options available.</div>
-                )}
-              </div>
-            </div>
-
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ fontSize: 13, color: "#cbd5e1", marginBottom: 8 }}>Subtitles</div>
-              <div style={{ display: "grid", gap: 8 }}>
-                {subtitleOptions.map((subtitle) => {
-                  const subtitleKey = subtitle.id || subtitle.lang || subtitle.label || "none";
-                  return (
-                    <label
-                      key={subtitleKey}
+            ) : (
+              <>
+                <div style={{ marginBottom: 18 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 10 }}>
+                    {showBestAvailable ? "Best available" : title || "Download"}
+                  </div>
+                  {normalizedType === "movie" && qualityAssessment && (
+                    <div
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 12,
-                        padding: "10px 12px",
-                        borderRadius: 12,
-                        background: selectedSubtitle === subtitleKey ? "rgba(59,130,246,0.2)" : "rgba(255,255,255,0.05)",
-                        border: selectedSubtitle === subtitleKey ? "1px solid rgba(96,165,250,0.6)" : "1px solid rgba(255,255,255,0.06)",
-                        cursor: "pointer",
+                        gap: 8,
+                        marginBottom: 8,
+                        fontSize: 12,
                       }}
                     >
-                      <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <input
-                          type="radio"
-                          name="download-subtitle"
-                          checked={selectedSubtitle === subtitleKey}
-                          onChange={() => setSelectedSubtitle(subtitleKey)}
-                          style={{ accentColor: "#60a5fa" }}
-                        />
-                        <span>{subtitle.label || subtitle.lang || "None"}</span>
+                      <span
+                        style={{
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          fontWeight: 700,
+                          color: "#fff",
+                          ...(qualityAssessment.tier === "hd"
+                            ? { background: "#16a34a" }
+                            : qualityAssessment.tier === "cam"
+                              ? { background: "#d97706" }
+                              : { background: "#6b7280" }),
+                        }}
+                      >
+                        {qualityAssessment.tier === "cam"
+                          ? "Likely CAM, low quality"
+                          : qualityAssessment.title}
                       </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
+                      {qualityAssessment.note && (
+                        <span style={{ color: "#94a3b8", fontSize: 11 }}>
+                          {qualityAssessment.note}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
-            <button
-              type="button"
-              onClick={handleDownload}
-              style={{
-                width: "100%",
-                border: "none",
-                borderRadius: 12,
-                background: "#2563eb",
-                color: "#fff",
-                fontWeight: 700,
-                fontSize: 16,
-                padding: "14px 18px",
-                cursor: "pointer",
-              }}
-            >
-              Download
-            </button>
+                  <div style={{ fontSize: 13, color: "#cbd5e1", marginBottom: 8 }}>Quality</div>
+                  <div style={{ display: "grid", gap: 8 }}>
+                    {sortedQualities.map((quality) => {
+                      const qualityKey = quality.id || quality.url || JSON.stringify(quality);
+                      const isLive = quality.live === true;
+                      const isEncrypted = quality.encrypted === true;
+                      const isSelected = selectedQuality === quality;
+                      const container = quality.container || "ts";
+                      const codec = quality.codec || "unknown";
+
+                      return (
+                        <label
+                          key={qualityKey}
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "flex-start",
+                            gap: 6,
+                            padding: "12px 14px",
+                            borderRadius: 12,
+                            background: isSelected ? "rgba(59,130,246,0.18)" : "rgba(255,255,255,0.04)",
+                            border: isSelected ? "1px solid rgba(96,165,250,0.6)" : "1px solid rgba(255,255,255,0.06)",
+                            cursor: isLive ? "not-allowed" : "pointer",
+                            opacity: isLive ? 0.55 : 1,
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 12 }}>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
+                              <span style={{ fontWeight: 600, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {quality.label || "Quality"}
+                              </span>
+                              <span style={{ fontSize: 11, color: "#8892a0", whiteSpace: "nowrap" }}>
+                                {quality.resolution ? `${quality.resolution} · ${codec}` : `${codec}`}
+                              </span>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                              <span style={{ fontSize: 12, color: "#cbd5e1", whiteSpace: "nowrap" }}>
+                                {formatSize(quality.estBytes)}
+                              </span>
+                              {isEncrypted && (
+                                <span style={{ fontSize: 10, color: "#fbbf24", background: "rgba(251,191,36,0.15)", padding: "2px 6px", borderRadius: 999, whiteSpace: "nowrap" }}>
+                                  Encrypted
+                                </span>
+                              )}
+                              {isLive && (
+                                <span style={{ fontSize: 10, color: "#f87171", background: "rgba(248,113,113,0.15)", padding: "2px 6px", borderRadius: 999, whiteSpace: "nowrap" }}>
+                                  Live
+                                </span>
+                              )}
+                              <input
+                                type="radio"
+                                name="download-quality"
+                                checked={isSelected}
+                                onChange={() => isLive ? undefined : setSelectedQuality(quality)}
+                                disabled={isLive}
+                                style={{ accentColor: "#60a5fa", width: 18, height: 18 }}
+                              />
+                            </div>
+                          </div>
+                          {isLive && (
+                            <span style={{ fontSize: 11, color: "#f87171" }}>
+                              Live streams can't be downloaded
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 13, color: "#cbd5e1", marginBottom: 8 }}>Subtitles</div>
+                  <div style={{ display: "grid", gap: 8 }}>
+                    {subtitleOptions.map((subtitle) => {
+                      const subtitleKey = subtitle.id || subtitle.lang || subtitle.label || "none";
+                      return (
+                        <label
+                          key={subtitleKey}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 12,
+                            padding: "10px 12px",
+                            borderRadius: 12,
+                            background: selectedSubtitle === subtitleKey ? "rgba(59,130,246,0.2)" : "rgba(255,255,255,0.05)",
+                            border: selectedSubtitle === subtitleKey ? "1px solid rgba(96,165,250,0.6)" : "1px solid rgba(255,255,255,0.06)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <input
+                              type="radio"
+                              name="download-subtitle"
+                              checked={selectedSubtitle === subtitleKey}
+                              onChange={() => setSelectedSubtitle(subtitleKey)}
+                              style={{ accentColor: "#60a5fa" }}
+                            />
+                            <span>{subtitle.label || subtitle.lang || "None"}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {qualityAssessment?.tier === "cam" && (
+                  <div
+                    style={{
+                      background: "rgba(217,119,6,0.15)",
+                      border: "1px solid rgba(217,119,6,0.35)",
+                      borderRadius: 10,
+                      padding: "10px 14px",
+                      marginBottom: 12,
+                      fontSize: 13,
+                      color: "#fbbf24",
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    ⚠️ This title may be a camera recording. Quality may be low.
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  style={{
+                    width: "100%",
+                    border: "none",
+                    borderRadius: 12,
+                    background: "#2563eb",
+                    color: "#fff",
+                    fontWeight: 700,
+                    fontSize: 16,
+                    padding: "14px 18px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {qualityAssessment?.tier === "cam" ? "Download anyway" : "Download"}
+                </button>
+              </>
+            )}
           </>
         )}
 

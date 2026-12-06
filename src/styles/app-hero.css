@@ -211,8 +211,80 @@ html[data-app="true"] .hero-trailer {
   box-sizing: border-box;
 }
 html[data-app="true"] .hero-actions .movie-btn { flex: 1 1 0; }
-html[data-app="true"] .hero-trailer {
+html[data-app="true"] .hero-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   width: 100%;
-  margin-top: 10px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  margin: 12px 0 0;
+}
+html[data-app="true"] .hero-actions .movie-btn {
+  margin: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 15px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+html[data-app="true"] .hero-actions .hero-play,
+html[data-app="true"] .hero-actions .hero-info {
+  flex: 1 1 calc(50% - 6px);
+}
+html[data-app="true"] .hero-actions .hero-trailer {
+  flex: 1 1 100%;
+}
+html[data-app="true"] .hero-overlay {
+  padding-bottom: 20px;
+}
+html[data-app="true"] .hero-overlay .movie-meta {
+  margin-bottom: 12px;
+}
+  html[data-app="true"] .hero-overlay {
+    padding: 0 16px 12px;
+  }
+  html[data-app="true"] .hero-overlay p {
+    -webkit-line-clamp: 2;
+  }
+  html[data-app="true"] .hero-overlay h2 {
+    font-size: 22px;
+  }
+  html[data-app="true"] .hero-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px;
+    width: 100%;
+    padding: 0 16px;
+    box-sizing: border-box;
+    margin: 0;
+  }
+  html[data-app="true"] .hero-actions .movie-btn {
+    flex: 1 1 0;
+    width: auto;
+    min-height: 42px;
+    padding: 0 12px;
+    font-size: 14px;
+    margin: 0;
+  }
+html[data-app="true"] .hero-trailer {
+  margin: 12px 16px 0;
+  width: calc(100% - 32px);
+  min-height: 48px;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-app="true"] .hero-actions {
+    flex-wrap: nowrap;
+  }
+  html[data-app="true"] .hero-actions .movie-btn {
+    flex: 1 1 0;
+    min-height: 42px;
+    font-size: 14px;
+  }
+  html[data-app="true"] .hero-overlay {
+    padding-bottom: 12px;
+  }
 }

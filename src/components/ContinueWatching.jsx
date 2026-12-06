@@ -2,9 +2,10 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useContinueWatching } from "../hooks/useContinueWatching";
 import { FiX } from "react-icons/fi";
+import "../styles/continue-watching.css";
 
 export default function ContinueWatching() {
-  const { getAll, removeItem } = useContinueWatching();
+  const { getAll, remove } = useContinueWatching();
   const [items, setItems] = useState([]);
 
   useEffect(() => {
@@ -14,32 +15,22 @@ export default function ContinueWatching() {
   if (items.length === 0) return null;
 
   return (
-    <section className="continue-watching">
-      <h2 className="section-title">Continue Watching</h2>
-      <div className="continue-watching-row">
+    <section className="cw-section">
+      <div className="cw-header">
+        <h2 className="cw-title">Continue Watching</h2>
+        <Link to="/history" className="cw-seeall">See all</Link>
+      </div>
+      <div className="cw-row">
         {items.map((item) => (
-          <div key={`${item.id}-${item.mediaType}`} className="continue-card">
+          <div key={`${item.id}-${item.mediaType}`} className="cw-card">
             <Link to={item.mediaType === 'tv' ? `/tv/${item.id}` : `/watch/${item.id}`}>
-              <div className="continue-img-wrap">
-                <img src={item.poster} alt={item.title} loading="lazy" />
-                <div className="continue-progress-bar">
-                  <div
-                    className="continue-progress-fill"
-                    style={{ width: `${item.progress || 0}%` }}
-                  />
-                </div>
-                {item.mediaType === 'tv' && item.season && (
-                  <span className="continue-ep-badge">
-                    S{item.season} E{item.episode}
-                  </span>
-                )}
-              </div>
-              <p className="continue-title">{item.title}</p>
+              <img className="cw-poster" src={item.poster} alt={item.title} loading="lazy" />
+              <p className="cw-name">{item.title}</p>
             </Link>
             <button
-              className="continue-remove-btn"
+              className="cw-remove"
               onClick={() => {
-                removeItem(item.id, item.mediaType);
+                remove(item.id, item.mediaType);
                 setItems(getAll());
               }}
               aria-label="Remove from continue watching"

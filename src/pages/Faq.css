@@ -1,0 +1,10 @@
+.faq-page { max-width: 760px; margin: 0 auto; padding: 3rem 2rem 6rem; color: #f5f5f5; }
+.faq-page h1 { color: #ff4c29; font-size: 1.75rem; margin-bottom: 1.5rem; }
+.faq-list { display: flex; flex-direction: column; gap: 10px; }
+.faq-item { background: #1E1E22; border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; overflow: hidden; }
+.faq-q { width: 100%; padding: 16px; background: transparent; border: none; color: #f5f5f5; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 1rem; }
+.faq-chevron { transition: transform 150ms ease; }
+.faq-q[aria-expanded="true"] .faq-chevron { transform: rotate(180deg); }
+.faq-a { padding: 0 16px 16px; color: #aaa; opacity: 0; animation: faqFade 150ms ease forwards; }
+@keyframes faqFade { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 640px) { .faq-page { padding: 1.5rem 0.75rem 5rem; } }

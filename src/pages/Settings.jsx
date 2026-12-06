@@ -132,7 +132,7 @@ export default function Settings() {
             <p className="settings-text">{user.name}</p>
             <p className="settings-text">{user.email}</p>
             <button type="button" className="settings-row" onClick={logout}>
-              <span className="settings-label">Logout</span>
+              <span className="settings-label tolu">Logout</span>
               <FiLogOut />
             </button>
           </>
