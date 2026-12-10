@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { resolveForProvider, invalidateResolveCache } from "../lib/resolver";
 import { start } from "../lib/downloader";
-import { addDownload } from "../lib/downloads";
+import { addDownload, getDownloads } from "../lib/downloads";
 import { getProviderById, getDownloadableProviders, getDownloadProviderId, buildProviderEmbedUrl } from "../lib/providerUrls";
 import { checkConnection } from "../utils/netCheck";
 import { getReleaseInfo, assessQuality } from "../lib/quality";
@@ -68,6 +68,7 @@ export default function DownloadSheet({
   const lastResultRef = useRef(null);
   const scanIdRef = useRef(0);
   const scanCtxRef = useRef({});
+  const startingRef = useRef(false);
 
   const normalizedType = String(type || "movie").trim() || "movie";
 
@@ -290,6 +291,11 @@ export default function DownloadSheet({
 
   const handleDownload = async () => {
     if (!selectedQuality) return;
+    if (startingRef.current) return;
+    const label = selectedQuality.label || selectedQuality.quality || "";
+    const dup = getDownloads().find((d) => (d.tmdbId ?? null) === (tmdbId ?? null) && (d.season ?? null) === (season ?? null) && (d.episode ?? null) === (episode ?? null) && d.quality === label && ["queued", "downloading", "paused"].includes(d.status));
+    if (dup) { toast("Already downloading"); onClose?.(); return; }
+    startingRef.current = true;
     const id = makeId();
     try {
       const headers = resolverHeaders || {};
@@ -331,6 +337,7 @@ export default function DownloadSheet({
       onClose?.();
       toast("Download started");
     } catch (e) {
+      startingRef.current = false;
       const result = lastResultRef.current;
       if (result?.providerId && result?.embedUrl) {
         invalidateResolveCache(result.providerId, result.embedUrl);

@@ -73,7 +73,7 @@ public class Finalizer {
         if (totalBytes <= 0) {
             return;
         }
-        long requiredBytes = (totalBytes * 115 + 99) / 100;
+        long requiredBytes = (totalBytes * 210 + 99) / 100;
         long freeBytes;
         try {
             freeBytes = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
@@ -82,7 +82,7 @@ public class Finalizer {
         }
         if (freeBytes < requiredBytes) {
             long needMb = (requiredBytes + (1024 * 1024) - 1) / (1024 * 1024);
-            throw new IllegalStateException("Not enough storage to finish: need " + needMb + " MB");
+            throw new IllegalStateException("Not enough storage to finish: need " + needMb + " MB free");
         }
     }
 
@@ -182,6 +182,8 @@ public class Finalizer {
             throw new IllegalStateException("No TS segments found");
         }
 
+        long expected = concatInputBytes(dir);
+
         File tsFile = new File(dir, "movie.ts");
         File initFile = new File(dir, "init.ts");
         boolean hasInit = initFile.exists();
@@ -196,19 +198,47 @@ public class Finalizer {
             }
         }
 
-        File outFile = new File(dir, "movie.mp4");
-        remuxTsToMp4(tsFile, outFile);
-
-        if (outFile.length() <= 0) {
-            throw new IllegalStateException("Output file is empty");
+        long tsLen = tsFile.length();
+        if (expected > 0 && tsLen != expected) {
+            throw new IllegalStateException("Joined file size mismatch");
         }
 
+        File outFile = new File(dir, "movie.mp4");
+        final long REMUX_MAX = 1500L * 1024L * 1024L;
+        boolean remuxed = false;
+        if (tsLen <= REMUX_MAX) {
+            try {
+                remuxTsToMp4(tsFile, outFile);
+                remuxed = outFile.exists() && outFile.length() > 0;
+            } catch (Exception e) {
+                Log.d("Downloader", "TS remux failed, keeping TS: " + e.getMessage());
+            }
+        }
+        if (!remuxed) {
+            if (outFile.exists()) {
+                outFile.delete();
+            }
+            File tmpFile = new File(outFile.getAbsolutePath() + ".tmp");
+            if (tmpFile.exists()) {
+                tmpFile.delete();
+            }
+            m.status = "done";
+            m.path = tsFile.getAbsolutePath();
+            m.size = tsFile.length();
+            m.errorCode = null;
+            m.error = null;
+            m.save(dir);
+            deleteIntermediates(dir, null);
+            return;
+        }
         m.status = "done";
         m.path = outFile.getAbsolutePath();
         m.size = outFile.length();
+        m.errorCode = null;
+        m.error = null;
         m.save(dir);
-
         deleteIntermediates(dir, null, tsFile);
+        return;
     }
 
     private static void handleFmp4VideoOnly(File dir, DownloadManifest m, DownloadEngine.Listener l) throws Exception {

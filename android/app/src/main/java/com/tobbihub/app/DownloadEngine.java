@@ -1015,7 +1015,7 @@ public class DownloadEngine {
                 return;
             }
 
-            File outFile = new File(folder, "movie.mp4");
+            File outFile = (manifest.path != null && !manifest.path.isEmpty()) ? new File(manifest.path) : new File(folder, "movie.mp4");
             if (!outFile.exists() || outFile.length() <= 0) {
                 manifest.status = "failed";
                 manifest.errorCode = "FINALIZE_EMPTY";
