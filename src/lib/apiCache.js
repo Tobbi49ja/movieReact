@@ -1,10 +1,27 @@
-const CACHE_PREFIX = "tb_cache_";
+const CACHE_VERSION = 12; // bump with android versionCode
+const PREFIX = `tb_cache_v${CACHE_VERSION}_`;
+
+let swept = false;
+
+function sweepOldCache() {
+  if (swept) return;
+  swept = true;
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("tb_cache_") && !k.startsWith(PREFIX)) keys.push(k);
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  } catch {}
+}
 
 function cacheKey(key) {
-  return `${CACHE_PREFIX}${key}`;
+  return `${PREFIX}${key}`;
 }
 
 function readEntry(key) {
+  sweepOldCache();
   try {
     const raw = localStorage.getItem(cacheKey(key));
     if (!raw) return null;
@@ -17,6 +34,7 @@ function readEntry(key) {
 }
 
 function writeEntry(key, value, ttlMs) {
+  sweepOldCache();
   try {
     localStorage.setItem(cacheKey(key), JSON.stringify({ value, ts: Date.now(), ttlMs }));
   } catch {}

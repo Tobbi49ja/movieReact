@@ -1,16 +1,33 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { getDownloads, addDownload, updateDownload } from './downloads';
-import { notifyDownloadDone } from './notify';
+import { isWifiOnly } from '../utils/wifiOnly';
 
 const Downloader = registerPlugin('Downloader');
 
-export const start = (req) => Downloader.start(req);
+async function assertNetworkAllowed() {
+  if (!isWifiOnly()) return;
+  let s = null;
+  try { s = await Downloader.networkStatus(); } catch { return; }
+  if (s && s.unmetered === false) { const e = new Error("WIFI_ONLY"); e.code = "WIFI_ONLY"; throw e; }
+}
+
+export const start = async (req) => {
+  await assertNetworkAllowed();
+  return Downloader.start(req);
+};
 export const pause = (id) => Downloader.pause({ id });
-export const resume = (id, req = {}) => Downloader.resume({ id, ...req });
+export const resume = async (id, req = {}) => {
+  await assertNetworkAllowed();
+  return Downloader.resume({ id, ...req });
+};
 export const cancel = (id) => Downloader.cancel({ id });
 export const list = () => Downloader.list();
 export const storageInfo = () => Downloader.storageInfo();
+export const networkStatus = () => Downloader.networkStatus();
 export const play = (path) => Downloader.play({ path });
+export const playStream = ({ url, title } = {}) => Downloader.playStream({ url, title });
+export const exportFile = (path, title) => Downloader.exportFile({ path, title });
+export const onExportProgress = (cb) => Downloader.addListener('exportProgress', cb);
 
 export const saveSubtitle = async ({ downloadId, lang, label, content }) =>
   (await Downloader.saveSubtitle({ downloadId, lang, label, content }))?.subtitles || [];
@@ -60,7 +77,6 @@ export async function initDownloader() {
     await Downloader.addListener('downloadPaused', ({ id }) => updateDownload(id, { status: 'paused' })),
     await Downloader.addListener('downloadComplete', ({ id, path, size }) => {
       updateDownload(id, { status: 'done', progress: 100, path: path || '', size: size ?? '' });
-      notifyDownloadDone(getDownloads().find((d) => d.id === id)?.title || 'Your download');
     }),
     await Downloader.addListener('downloadError', ({ id, code, message }) => {
       updateDownload(id, { status: 'failed', errorCode: code || '', error: message || '' });

@@ -14,14 +14,19 @@ const CATEGORY_ICONS = {
   news: "📰",
   documentary: "🎥",
   entertainment: "🎭",
+  music: "🎵",
   nigerian: "🇳🇬",
 };
 
 const LIVE_RECENT_KEY = "tb_recent_livetv";
 
+const langName = (code) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code.toUpperCase(); } catch { return code.toUpperCase(); } };
+
 export default function LiveTV() {
   const [categories, setCategories] = useState([]);
   const [activeCategory, setActiveCategory] = useState("sports");
+  const [languages, setLanguages] = useState([]);
+  const [language, setLanguage] = useState(() => { try { return localStorage.getItem("tb_livetv_lang") || ""; } catch { return ""; } });
   const [channels, setChannels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -63,10 +68,31 @@ export default function LiveTV() {
     };
   }, []);
 
+  // Fetch language list once on mount
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchLanguages = async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/livetv/languages`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!cancelled) setLanguages((data.languages || []).slice(0, 12));
+      } catch {
+        // leave languages as []
+      }
+    };
+
+    fetchLanguages();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Reset pagination when the category changes
   useEffect(() => {
     setPage(1);
-  }, [activeCategory]);
+  }, [activeCategory, language]);
 
   // Fetch channels for category + page (append when paging, replace on category change)
   useEffect(() => {
@@ -76,7 +102,7 @@ export default function LiveTV() {
       setLoading(true);
       try {
         const res = await fetch(
-          `${BACKEND_URL}/api/livetv/channels?category=${activeCategory}&page=${page}&limit=24`
+          `${BACKEND_URL}/api/livetv/channels?category=${activeCategory}&page=${page}&limit=24${language ? `&language=${encodeURIComponent(language)}` : ""}`
         );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -98,7 +124,7 @@ export default function LiveTV() {
     return () => {
       cancelled = true;
     };
-  }, [activeCategory, page]);
+  }, [activeCategory, page, language]);
 
   // Search across all categories
   useEffect(() => {
@@ -108,7 +134,7 @@ export default function LiveTV() {
       const q = searchTerm.trim();
       if (!q) return;
       try {
-        const res = await fetch(`${BACKEND_URL}/api/livetv/search?q=${encodeURIComponent(q)}`);
+        const res = await fetch(`${BACKEND_URL}/api/livetv/search?q=${encodeURIComponent(q)}${language ? `&language=${encodeURIComponent(language)}` : ""}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!cancelled) {
@@ -126,7 +152,7 @@ export default function LiveTV() {
     return () => {
       cancelled = true;
     };
-  }, [searchTerm]);
+  }, [searchTerm, language]);
 
   // Clear the stream error whenever a different channel is selected
   useEffect(() => {
@@ -198,6 +224,22 @@ export default function LiveTV() {
     playTimer = setTimeout(fail, 12000);
 
     (async () => {
+      // Stage 3b: try the native HLS player first (app shell only; this effect
+      // is already gated on isAppUI). Fall through to inline hls.js below only
+      // when the native call rejects.
+      try {
+        const { playStream } = await import("../lib/downloader");
+        await playStream({ url, title: activeChannel.name });
+        if (disposed) return;
+        clearTimeout(playTimer);
+        setStreamError(false);
+        setVideoLoading(false);
+        setActiveChannel(null);
+        return;
+      } catch {
+        if (disposed) return;
+      }
+
       try {
         const Hls = (await import("hls.js")).default;
         if (disposed) return;
@@ -395,6 +437,16 @@ export default function LiveTV() {
 
       <h1 className="livetv-title">Live TV</h1>
       <p className="livetv-subtitle">Free live channels, updated daily.</p>
+
+      {languages.length > 0 && (
+        <select className="livetv-lang" value={language}
+          onChange={(e) => { const v = e.target.value; setLanguage(v); try { localStorage.setItem("tb_livetv_lang", v); } catch {} }}>
+          <option value="">All languages</option>
+          {languages.map((l) => (
+            <option key={l.code} value={l.code}>{`${langName(l.code)} (${l.count})`}</option>
+          ))}
+        </select>
+      )}
 
       {/* Search */}
       <div className="livetv-search-wrap" ref={searchWrapRef}>

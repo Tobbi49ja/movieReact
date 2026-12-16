@@ -65,7 +65,7 @@ export default function UpdateMarquee() {
       c.updateNotice ||
         `New version${c.latestVersionName ? ' ' + c.latestVersionName : ''} available`
     );
-    setBtn(isNativeApp() ? "Install update" : "Get the app");
+    setBtn(isNativeApp() ? "Install update" : "Download now");
     setCfg(c);
     setVisible(true);
   };

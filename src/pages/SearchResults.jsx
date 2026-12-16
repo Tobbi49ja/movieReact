@@ -6,6 +6,8 @@ import { useContentMode } from "../context/ContentModeContext";
 import { tmdbImg, tmdbImgSrcSet } from "../utils/tmdb";
 import SearchSuggestions from "../components/SearchSuggestions";
 import useMovieSuggest from "../hooks/useMovieSuggest";
+import useSearchHistory from "../hooks/useSearchHistory";
+import { addRecent as addAppRecent } from "../lib/recentSearches";
 import { parseIntent, todayISO } from "../lib/latestIntent";
 
 const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
@@ -35,6 +37,13 @@ export default function SearchResults() {
   const firstMount = useRef(true);
 
   const { results: suggestions, loading: suggestLoading, clean } = useMovieSuggest(inputValue, mode);
+
+  const { items: recentItems, add: addWebRecent, remove: removeWebRecent, clear: clearWebRecents } = useSearchHistory("tobbihub_movie_recent");
+
+  const dropdownRecents =
+    !inputValue.trim()
+      ? recentItems.slice(0, 8)
+      : recentItems.filter((r) => r.toLowerCase().includes(inputValue.trim().toLowerCase())).slice(0, 5);
 
   // Trigger fade animation only when mode actually changes (not on first mount)
   useEffect(() => {
@@ -193,6 +202,10 @@ export default function SearchResults() {
       setQuery("");
       return;
     }
+    if (trimmed.length >= 2) {
+      addWebRecent(trimmed);
+      addAppRecent("tb_recent_search", trimmed);
+    }
     setQuery(trimmed);
     navigate("/search", { state: { query: trimmed } });
   };
@@ -200,6 +213,10 @@ export default function SearchResults() {
   const handlePickRow = (text) => {
     const trimmed = (text || "").trim();
     if (!trimmed) return;
+    if (trimmed.length >= 2) {
+      addWebRecent(trimmed);
+      addAppRecent("tb_recent_search", trimmed);
+    }
     setInputValue(trimmed);
     setQuery(trimmed);
     setSuggestOpen(false);
@@ -251,6 +268,9 @@ export default function SearchResults() {
               results={suggestions}
               loading={suggestLoading}
               clean={clean}
+              recents={dropdownRecents}
+              onRemoveRecent={removeWebRecent}
+              onClearRecents={clearWebRecents}
               onPickRow={handlePickRow}
               onClose={() => setSuggestOpen(false)}
             />

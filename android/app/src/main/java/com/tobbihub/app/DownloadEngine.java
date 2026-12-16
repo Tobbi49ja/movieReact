@@ -10,7 +10,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -40,6 +43,7 @@ public class DownloadEngine {
     private static final int SAVE_INTERVAL_MS = 5000;
     private static final int PROGRESS_INTERVAL_MS = 1000;
     private static final int CONSECUTIVE_AUTH_ERRORS_LIMIT = 3;
+    private static final int NETWORK_WAIT_MS = 10 * 60 * 1000;
 
     public interface Listener {
         void onStarted(String id);
@@ -58,6 +62,26 @@ public class DownloadEngine {
     public DownloadEngine(Context ctx, Listener l) {
         this.context = ctx.getApplicationContext();
         this.listener = l;
+        reconcileOnLaunch();
+    }
+
+    // Stage 1C: no task is active on a fresh engine, so any manifest still
+    // marked "downloading" is stale from a previous process. Persist it as
+    // "paused" so it is resumable instead of stuck.
+    private void reconcileOnLaunch() {
+        if (DownloadService.running) return;
+        File baseDir = getBaseDownloadsDir();
+        if (baseDir == null || !baseDir.exists()) return;
+        File[] folders = baseDir.listFiles(File::isDirectory);
+        if (folders == null) return;
+        for (File folder : folders) {
+            DownloadManifest manifest = DownloadManifest.load(folder);
+            if (manifest != null && "downloading".equals(manifest.status)) {
+                manifest.status = "paused";
+                manifest.updatedAt = System.currentTimeMillis();
+                manifest.save(folder);
+            }
+        }
     }
 
     public void start(JSONObject req) {
@@ -91,19 +115,62 @@ public class DownloadEngine {
             task.cancel();
             deleteFolder(task.folder);
         }
+        if (id == null || id.isEmpty() || id.contains("/") || id.contains("\\") || id.contains("..")) {
+            return;
+        }
+        File base = getBaseDownloadsDir();
+        File f = null;
+        if (base != null) {
+            f = new File(base, id);
+            if (f.exists() && f.isDirectory()) {
+                deleteFolder(f);
+            }
+        }
+        Log.d("Downloader", "cancel id=" + id + " folderGone=" + (f == null || !f.exists()));
     }
 
     public void resume(String id, JSONObject newReq) {
         DownloadTask task = activeTasks.get(id);
-        if (task != null) {
-            task.resume(newReq);
-        } else {
-            start(newReq != null ? newReq : createResumeReq(id));
-        }
+        if (task != null) { task.resume(newReq); return; }
+        JSONObject base = createResumeReq(id);
+        try {
+            if (newReq != null) {
+                java.util.Iterator<String> keys = newReq.keys();
+                while (keys.hasNext()) { String k = keys.next(); base.put(k, newReq.opt(k)); }
+                JSONObject q = newReq.optJSONObject("quality");
+                if (q != null && !q.optString("url", "").isEmpty()) base.put("url", q.optString("url"));
+                JSONObject h = newReq.optJSONObject("headers");
+                if (h != null) {
+                    java.util.Iterator<String> hk = h.keys();
+                    while (hk.hasNext()) {
+                        String name = hk.next(); String lower = name.toLowerCase();
+                        if (lower.equals("referer") || lower.equals("referrer")) base.put("referer", h.optString(name));
+                        else if (lower.equals("user-agent")) base.put("userAgent", h.optString(name));
+                        else if (lower.equals("cookie")) base.put("cookie", h.optString(name));
+                    }
+                }
+            }
+        } catch (JSONException ignored) {}
+        start(base);
     }
 
     private JSONObject createResumeReq(String id) {
         File folder = getDownloadFolder(id);
+        File reqFile = new File(folder, "req.json");
+        if (reqFile.exists()) {
+            try (BufferedReader r = new BufferedReader(new FileReader(reqFile))) {
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = r.readLine()) != null) {
+                    sb.append(line);
+                }
+                JSONObject savedReq = new JSONObject(sb.toString());
+                if (!savedReq.optString("url", "").isEmpty()) {
+                    savedReq.put("id", id);
+                    return savedReq;
+                }
+            } catch (Exception ignored) {}
+        }
         DownloadManifest manifest = DownloadManifest.load(folder);
         if (manifest != null) {
             JSONObject req = new JSONObject();
@@ -176,6 +243,10 @@ public class DownloadEngine {
         File folder = getDownloadFolder(id);
         if (!folder.exists()) {
             folder.mkdirs();
+        }
+        File reqFile = new File(folder, "req.json");
+        if (!req.optString("url", "").isEmpty() && (req.has("quality") || !reqFile.exists())) {
+            try (FileWriter w = new FileWriter(reqFile)) { w.write(req.toString()); } catch (Exception ignored) {}
         }
 
         DownloadManifest manifest = DownloadManifest.load(folder);
@@ -324,6 +395,7 @@ public class DownloadEngine {
         private final AtomicBoolean authLimitReached = new AtomicBoolean(false);
         private final AtomicBoolean recoveredOnce = new AtomicBoolean(false);
         private final AtomicBoolean expiredEmitted = new AtomicBoolean(false);
+        private final AtomicBoolean offlineGaveUp = new AtomicBoolean(false);
         private final AtomicInteger consecutiveAuthErrors = new AtomicInteger(0);
         private final Set<Integer> failedSegs = Collections.synchronizedSet(new HashSet<Integer>());
         private Future<?> downloadFuture;
@@ -332,6 +404,7 @@ public class DownloadEngine {
         private long[] speedWindowBytes;
         private int[] speedWindowIndex;
         private volatile long lastSpeedBps = 0;
+        private volatile String lastIoExClass = "";
         private final AtomicBoolean firstSegmentLogged = new AtomicBoolean(false);
         private long downloadStartMs = 0;
         private long lastProgressTime = 0;
@@ -350,6 +423,12 @@ public class DownloadEngine {
                     this.audioUrl = q.getString("audioUrl");
                 } catch (JSONException ignored) {}
             }
+        }
+
+        // Stage 1B: block until the device is online (up to NETWORK_WAIT_MS).
+        // False = a stop flag (cancelled/paused/aborted) fired, or still offline at timeout.
+        private boolean waitOnline() {
+            return NetUtil.waitForNetwork(context, NETWORK_WAIT_MS, cancelled, paused, aborted, offlineGaveUp);
         }
 
         void pause() {
@@ -397,6 +476,13 @@ public class DownloadEngine {
             String cookie = originalReq.optString("cookie", "");
 
             Map<String, String> headers = HttpUtil.buildHeaders(ua, referer, null, cookie);
+
+            if (!waitOnline()) {
+                if (cancelled.get() || paused.get() || aborted.get()) return;
+                offlineGaveUp.set(true);
+                fail("NETWORK", "Failed to fetch playlist: no network");
+                return;
+            }
 
             HttpUtil.Result result = HttpUtil.fetchText(qualityUrl, headers);
             if (result.code != 200) {
@@ -449,6 +535,13 @@ public class DownloadEngine {
 
             if (manifest.initUrl == null && manifest.path != null && !manifest.path.isEmpty()) {
                 manifest.initUrl = originalReq.optString("initUrl", "");
+            }
+
+            if (!waitOnline()) {
+                if (cancelled.get() || paused.get() || aborted.get()) return;
+                offlineGaveUp.set(true);
+                fail("NETWORK", "Failed to fetch playlist: no network");
+                return;
             }
 
             HttpUtil.Result playlistResult = HttpUtil.fetchText(qualityUrl, headers);
@@ -587,11 +680,13 @@ public class DownloadEngine {
                         Log.d("Downloader", "fmp4 without init");
                     } else if (!initFile.exists()) {
                         int initCode = downloadWithRetries(manifest.initUrl, headers, initFile, -1);
+                        Log.d("Downloader", "INIT http=" + initCode + " exists=" + initFile.exists()
+                                + " len=" + (initFile.exists() ? initFile.length() : 0));
                         if (cancelled.get() || aborted.get()) return;
                         if (initCode < 200 || initCode >= 300 || !initFile.exists() || initFile.length() <= 0) {
                             progressFuture.cancel(false);
                             saveFuture.cancel(false);
-                            fail("INIT_MISSING", "Init segment download failed");
+                            fail("INIT_MISSING", "Init segment download failed (HTTP " + initCode + ", " + lastIoExClass + ")");
                             return;
                         }
                     }
@@ -718,7 +813,7 @@ public class DownloadEngine {
                             return;
                         }
                     }
-                    for (int pass = 0; pass < 2 && !aborted.get(); pass++) {
+                    for (int pass = 0; pass < 2 && !aborted.get() && !offlineGaveUp.get(); pass++) {
                         boolean anyMissing = false;
                         for (int i = 0; i < manifest.segTotal && !cancelled.get() && !aborted.get(); i++) {
                             File f = new File(folder, String.format("seg_%05d.seg", i));
@@ -768,7 +863,11 @@ public class DownloadEngine {
                     manifest.error = "Download cancelled";
                     manifest.save(folder);
                 } else if (!aborted.get()) {
-                    fail("INCOMPLETE", "Incomplete: " + Math.max(missing, 1) + " segments missing");
+                    if (offlineGaveUp.get()) {
+                        fail("NETWORK", "Connection lost. Tap Resume to continue.");
+                    } else {
+                        fail("INCOMPLETE", "Incomplete: " + Math.max(missing, 1) + " segments missing");
+                    }
                 }
 
             } catch (Exception e) {
@@ -786,20 +885,46 @@ public class DownloadEngine {
 
         private int downloadWithRetries(String url, Map<String, String> headers, File dest, int segIndex) {
             String host = hostOnly(url);
-            long expected = contentLength(url, headers);
             for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-                if (cancelled.get() || aborted.get()) return 0;
+                DownloadLog.log(context, "attempt=" + attempt + " host=" + host + " seg=" + segIndex);
+                if (offlineGaveUp.get()) {
+                    DownloadLog.log(context, "return 0 offlineGaveUp");
+                    return 0;
+                }
+                if (cancelled.get() || aborted.get()) {
+                    DownloadLog.log(context, "return 0 cancelled");
+                    return 0;
+                }
+                boolean online = waitOnline();
+                DownloadLog.log(context, "waitOnline=" + online);
+                if (!online) {
+                    if (paused.get() && !cancelled.get() && !aborted.get()) {
+                        // paused: the wait-loop below blocks until resume
+                    } else {
+                        if (!cancelled.get() && !paused.get() && !aborted.get() && !offlineGaveUp.get()) {
+                            offlineGaveUp.set(true);
+                        }
+                        DownloadLog.log(context, "return 0 waitOnline false");
+                        return 0;
+                    }
+                }
                 while (paused.get() && !cancelled.get() && !aborted.get()) {
                     try { Thread.sleep(200); } catch (InterruptedException ignored) {}
                 }
-                if (cancelled.get() || aborted.get()) return 0;
+                if (cancelled.get() || aborted.get()) {
+                    DownloadLog.log(context, "return 0 cancelled");
+                    return 0;
+                }
 
                 try {
                     dest.delete();
                     AtomicLong bytes = new AtomicLong(0);
-                    int code = HttpUtil.downloadToFile(url, headers, dest, cancelled, paused, bytes);
+                    AtomicLong contentLength = new AtomicLong(-1);
+                    int code = HttpUtil.downloadToFile(url, headers, dest, cancelled, paused, bytes, contentLength);
+                    DownloadLog.log(context, "code=" + code);
                     if (code >= 200 && code < 300) {
                         long written = dest.length();
+                        long expected = contentLength.get();
                         if (written > 0 && (expected <= 0 || written == expected)) {
                             consecutiveAuthErrors.set(0);
                             if (segIndex >= 0 && firstSegmentLogged.compareAndSet(false, true)) {
@@ -831,17 +956,24 @@ public class DownloadEngine {
                         try { Thread.sleep(200); } catch (InterruptedException ignored) {}
                     }
                 } catch (IOException e) {
+                    lastIoExClass = e.getClass().getSimpleName();
                     dest.delete();
-                    if (cancelled.get() || aborted.get()) return 0;
+                    DownloadLog.log(context, "IOEx " + e.getClass().getName() + ": " + e.getMessage());
+                    if (cancelled.get() || aborted.get()) {
+                        DownloadLog.log(context, "return 0 cancelled");
+                        return 0;
+                    }
                     if (segIndex >= 0 && !aborted.get()) Log.d("Downloader", "SEG error idx=" + segIndex + " attempt=" + attempt + " " + e.getClass().getSimpleName() + " " + e.getMessage());
                     if (attempt < MAX_RETRIES) {
                         try { Thread.sleep(RETRY_DELAYS_MS[attempt]); } catch (InterruptedException ignored) {}
                     }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
+                    DownloadLog.log(context, "return 0 interrupted");
                     return 0;
                 }
             }
+            DownloadLog.log(context, "return 0 retries exhausted");
             return 0;
         }
 
@@ -906,28 +1038,6 @@ public class DownloadEngine {
             HttpUtil.disconnectAll();
             fail("EXPIRED", "Stream expired or access denied");
             executor.shutdownNow();
-        }
-
-        private long contentLength(String url, Map<String, String> headers) {
-            HttpURLConnection connection = null;
-            try {
-                connection = (HttpURLConnection) new URL(url).openConnection();
-                connection.setInstanceFollowRedirects(true);
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(10000);
-                connection.setRequestMethod("HEAD");
-                for (Map.Entry<String, String> header : headers.entrySet()) {
-                    connection.setRequestProperty(header.getKey(), header.getValue());
-                }
-                int code = connection.getResponseCode();
-                if (code < 200 || code >= 400) return -1;
-                long length = connection.getContentLengthLong();
-                return length > 0 ? length : -1;
-            } catch (Exception e) {
-                return -1;
-            } finally {
-                if (connection != null) connection.disconnect();
-            }
         }
 
         private boolean fetchInto(String url, Map<String, String> headers, File dir, int index) {

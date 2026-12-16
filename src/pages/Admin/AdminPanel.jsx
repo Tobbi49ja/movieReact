@@ -46,7 +46,7 @@ export default function AdminPanel() {
     title:'', year:'', genre:'', posterUrl:'',
     streamUrl:'', downloadUrl:'', tmdbId:'', language:'en'
   });
-  const [notifForm, setNotifForm] = useState({ title:'', body:'', type:'announcement', link:'' });
+  const [notifForm, setNotifForm] = useState({ title:'', body:'', type:'announcement', link:'', push: true });
   const [notifMsg, setNotifMsg] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [faqs, setFaqs] = useState([]);
@@ -275,9 +275,18 @@ export default function AdminPanel() {
   const handleSendNotification = async (e) => {
     e.preventDefault();
     try {
-      await axios.post(`${BACKEND_URL}/api/notifications`, notifForm, { headers });
-      setNotifMsg({ type: 'ok', text: 'Notification sent' });
-      setNotifForm({ title: '', body: '', type: 'announcement', link: '' });
+      const res = await axios.post(`${BACKEND_URL}/api/notifications`, notifForm, { headers });
+      const pushRes = res.data?.push;
+      let pushText = 'Notification saved';
+      if (pushRes?.skipped) {
+        pushText = 'Saved. Push not sent: push is not configured on the server.';
+      } else if (pushRes?.error) {
+        pushText = 'Saved, but sending the push failed.';
+      } else if (pushRes) {
+        pushText = `Sent to ${pushRes.sent} devices (${pushRes.failed} failed)`;
+      }
+      setNotifMsg({ type: 'ok', text: pushText });
+      setNotifForm({ title: '', body: '', type: 'announcement', link: '', push: true });
       fetchNotifications();
     } catch (err) {
       setNotifMsg({ type: 'err', text: err.response?.data?.error || 'Failed to send notification' });
@@ -625,6 +634,7 @@ export default function AdminPanel() {
             </select>
             <input placeholder="/watch/123 or https://…, optional" value={notifForm.link}
               onChange={e => setNotifForm({ ...notifForm, link: e.target.value })} />
+            <label><input type="checkbox" checked={notifForm.push} onChange={e => setNotifForm({ ...notifForm, push: e.target.checked })} /> Also send as push notification</label>
             <button type="submit" className="admin-btn">Send</button>
           </form>
           {notifMsg && <p role="status" className={notifMsg.type === 'ok' ? 'admin-msg-ok' : 'admin-msg-err'}>{notifMsg.text}</p>}

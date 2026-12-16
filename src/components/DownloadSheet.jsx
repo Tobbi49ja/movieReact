@@ -7,6 +7,9 @@ import { getProviderById, getDownloadableProviders, getDownloadProviderId, build
 import { checkConnection } from "../utils/netCheck";
 import { getReleaseInfo, assessQuality } from "../lib/quality";
 
+const MSG_NO_DOWNLOAD = "Download isn't available for this title, stream only.";
+const MSG_SCAN_FAILED = "Couldn't find a download right now. Try again in a moment, or stream it.";
+
 let cancelResolveTimer = null;
 
 function makeId() {
@@ -182,15 +185,10 @@ export default function DownloadSheet({
         console.error("Failed to resolve download sources:", loadError);
 
       triedRef.current.add(provider);
-      const tried = Array.from(triedRef.current);
-      setTriedProviders(tried);
-      const hasRemaining = getDownloadableProviders().some((source) => !triedRef.current.has(source.id));
-      setError(loadError?.message || "Something went wrong while preparing download options.");
-      if (hasRemaining) {
-            setStatus("prompt");
-      } else {
-            setStatus("exhausted");
-      }
+      const tried = Array.from(triedRef.current); setTriedProviders(tried);
+      const next = getDownloadableProviders().find((s) => !triedRef.current.has(s.id));
+      if (next) { setActiveProviderId(next.id); startScan(next.id, "auto-fallback"); return; }
+      setError(loadError?.code === "NO_STREAM" ? MSG_NO_DOWNLOAD : MSG_SCAN_FAILED); setStatus("exhausted");
     }
     // Reads everything from refs; identity is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -338,6 +336,10 @@ export default function DownloadSheet({
       toast("Download started");
     } catch (e) {
       startingRef.current = false;
+      if (e?.code === "WIFI_ONLY") {
+        toast("Wi-Fi only is on. Connect to Wi-Fi to download.");
+        return;
+      }
       const result = lastResultRef.current;
       if (result?.providerId && result?.embedUrl) {
         invalidateResolveCache(result.providerId, result.embedUrl);
@@ -551,7 +553,7 @@ export default function DownloadSheet({
         {status === "exhausted" && (
           <div style={{ display: "grid", gap: 16, minHeight: 150, padding: "12px 0" }}>
             <div style={{ color: "#fca5a5", lineHeight: 1.5 }}>
-              No provider has a downloadable stream for this title right now.
+              {error === MSG_NO_DOWNLOAD || error === MSG_SCAN_FAILED ? error : "No provider has a downloadable stream for this title right now."}
             </div>
             <button
               type="button"
@@ -570,6 +572,23 @@ export default function DownloadSheet({
             >
               Retry
             </button>
+            <button
+              type="button"
+              onClick={handleRetry}
+              style={{
+                width: "100%",
+                border: "1px solid rgba(255,255,255,0.18)",
+                background: "rgba(255,255,255,0.06)",
+                color: "#f3f4f6",
+                borderRadius: 12,
+                fontWeight: 700,
+                fontSize: 16,
+                padding: "14px 18px",
+                cursor: "pointer",
+              }}
+            >
+              Try again
+            </button>
           </div>
         )}
 
@@ -578,7 +597,7 @@ export default function DownloadSheet({
             {sortedQualities.length === 0 ? (
               <div style={{ display: "grid", placeItems: "center", gap: 16, minHeight: 180, padding: "12px 0" }}>
                 <div style={{ color: "#d1d5db", lineHeight: 1.5, textAlign: "center" }}>
-                  No stream available for this title
+                  {MSG_NO_DOWNLOAD}
                 </div>
               </div>
             ) : (

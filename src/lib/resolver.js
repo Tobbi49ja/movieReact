@@ -72,7 +72,17 @@ export async function resolveForProvider(providerId, media = {}, { signal } = {}
     signal?.addEventListener("abort", handleAbort, { once: true });
 
     try {
-      const result = await resolveNative(embedUrl, { timeoutMs: RESOLVE_TIMEOUT_MS });
+      let result;
+      try {
+        result = await resolveNative(embedUrl, { timeoutMs: RESOLVE_TIMEOUT_MS });
+      } catch (nativeError) {
+        if (nativeError?.message === "No stream found") {
+          const e = new Error(nativeError.message);
+          e.code = "SCAN_TIMEOUT";
+          throw e;
+        }
+        throw nativeError;
+      }
       if (signal?.aborted) {
         throw new Error("Cancelled");
       }
@@ -88,7 +98,9 @@ export async function resolveForProvider(providerId, media = {}, { signal } = {}
       });
 
       if (qualities.length === 0) {
-        throw new Error("No downloadable stream found");
+        const e = new Error("No downloadable stream found");
+        e.code = "NO_STREAM";
+        throw e;
       }
 
       const finalResult = {

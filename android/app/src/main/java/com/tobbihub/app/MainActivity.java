@@ -43,6 +43,8 @@ public class MainActivity extends BridgeActivity {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private int savedCustomViewCutoutMode = -1;
+    private String pendingRoute = null;
+    private boolean pageLoaded = false;
     private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
         @Override
         public void handleOnBackPressed() {
@@ -240,6 +242,18 @@ public class MainActivity extends BridgeActivity {
                 }
                 return super.shouldInterceptRequest(view, request);
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (!pageLoaded) {
+                    pageLoaded = true;
+                    if (pendingRoute != null) {
+                        final String r = pendingRoute; pendingRoute = null;
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> applyRoute(r), 800);
+                    }
+                }
+            }
         });
 
         webview.setWebChromeClient(new BridgeWebChromeClient(bridge) {
@@ -303,18 +317,18 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void handleRouteIntent(Intent intent) {
-        if (intent != null && intent.hasExtra("route")) {
-            String route = intent.getStringExtra("route");
-            if (route != null && !route.isEmpty()) {
-                Bridge bridge = getBridge();
-                if (bridge != null && bridge.getWebView() != null) {
-                    String js = "window.history.pushState({},''," + escapeJsString(route) + ");window.dispatchEvent(new PopStateEvent('popstate'));";
-                    bridge.getWebView().evaluateJavascript(js, null);
-                } else {
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> handleRouteIntent(intent), 100);
-                }
-            }
-        }
+        if (intent == null || !intent.hasExtra("route")) return;
+        String route = intent.getStringExtra("route");
+        if (route == null || route.isEmpty()) return;
+        if (!pageLoaded) { pendingRoute = route; return; }
+        applyRoute(route);
+    }
+
+    private void applyRoute(String route) {
+        Bridge bridge = getBridge();
+        if (bridge == null || bridge.getWebView() == null) return;
+        String js = "window.history.pushState({},''," + escapeJsString(route) + ");window.dispatchEvent(new PopStateEvent('popstate'));";
+        bridge.getWebView().evaluateJavascript(js, null);
     }
 
     private String escapeJsString(String s) {

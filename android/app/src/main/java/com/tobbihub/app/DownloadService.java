@@ -36,6 +36,7 @@ public class DownloadService extends Service {
     public static final String EXTRA_ID = "id";
 
     public static volatile DownloadEngine.Listener sink;
+    static volatile boolean running = false;
 
     private DownloadEngine engine;
     private NotificationManager notificationManager;
@@ -47,6 +48,7 @@ public class DownloadService extends Service {
 
     @Override
     public void onCreate() {
+        running = true;
         super.onCreate();
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         createNotificationChannels();
@@ -185,6 +187,14 @@ public class DownloadService extends Service {
         notificationManager.notify(NOTIFICATION_ID, notification);
     }
 
+    private PendingIntent openDownloadsIntent(int requestCode) {
+        Intent i = new Intent(this, MainActivity.class);
+        i.putExtra("route", "/downloads");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT;
+        return PendingIntent.getActivity(this, requestCode, i, flags);
+    }
+
     private Notification buildOngoingNotification(int percent, long bytesDone, long totalBytes, long speedBps) {
         Intent pauseIntent = new Intent(this, DownloadService.class).setAction(ACTION_PAUSE).putExtra(EXTRA_ID, getAnyActiveId());
         Intent cancelIntent = new Intent(this, DownloadService.class).setAction(ACTION_CANCEL).putExtra(EXTRA_ID, getAnyActiveId());
@@ -200,6 +210,7 @@ public class DownloadService extends Service {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setProgress(100, percent, false)
+                .setContentIntent(openDownloadsIntent(2))
                 .addAction(android.R.drawable.ic_media_pause, "Pause", pausePi)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPi);
         return builder.build();
@@ -210,11 +221,7 @@ public class DownloadService extends Service {
     }
 
     private void postCompleteNotification(String id) {
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.putExtra("route", "/downloads");
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0;
-        PendingIntent pi = PendingIntent.getActivity(this, 0, intent, flags);
+        PendingIntent pi = openDownloadsIntent(3);
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_DONE)
                 .setContentTitle("Download complete")
                 .setContentText(currentTitle)
@@ -261,6 +268,7 @@ public class DownloadService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         releaseWakeLock();
         if (engine != null) {
             for (String id : new HashSet<>(activeIds)) {

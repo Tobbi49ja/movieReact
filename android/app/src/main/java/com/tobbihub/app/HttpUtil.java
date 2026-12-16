@@ -157,7 +157,7 @@ public class HttpUtil {
         return result;
     }
 
-    public static int downloadToFile(String url, Map<String, String> headers, File dest, AtomicBoolean cancel, AtomicBoolean pause, AtomicLong bytes) throws IOException {
+    public static int downloadToFile(String url, Map<String, String> headers, File dest, AtomicBoolean cancel, AtomicBoolean pause, AtomicLong bytes, AtomicLong contentLength) throws IOException {
         int redirects = 0;
         URL currentUrl;
         try {
@@ -191,6 +191,9 @@ public class HttpUtil {
                     }, remaining, TimeUnit.MILLISECONDS);
 
                     int code = connection.getResponseCode();
+                    if (contentLength != null) {
+                        contentLength.set(connection.getContentLengthLong());
+                    }
                     String location = connection.getHeaderField("Location");
 
                     if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) && location != null && redirects < 5) {

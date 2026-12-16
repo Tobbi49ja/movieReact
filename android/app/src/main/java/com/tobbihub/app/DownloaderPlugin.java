@@ -191,6 +191,14 @@ public class DownloaderPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void networkStatus(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("online", NetUtil.isOnline(getContext()));
+        out.put("unmetered", NetUtil.isUnmetered(getContext()));
+        call.resolve(out);
+    }
+
+    @PluginMethod
     public void storageInfo(PluginCall call) {
         File baseDir = getContext().getExternalFilesDir(Environment.DIRECTORY_MOVIES);
         File dir = baseDir != null ? baseDir : getContext().getFilesDir();
@@ -235,6 +243,29 @@ public class DownloaderPlugin extends Plugin {
         Log.d("Downloader", "play path=" + path + " exists=" + new File(path).exists());
         Intent intent = new Intent(getContext(), PlayerActivity.class)
                 .putExtra(PlayerActivity.EXTRA_PATH, path)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void playStream(PluginCall call) {
+        String url = call.getString("url");
+        String title = call.getString("title");
+        if (url == null || url.trim().isEmpty()) {
+            call.reject("INVALID_URL");
+            return;
+        }
+        String trimmedUrl = url.trim();
+        // Release builds have no cleartext traffic (main manifest); streams must be https.
+        if (!trimmedUrl.toLowerCase(Locale.US).startsWith("https://")) {
+            call.reject("INVALID_URL_SCHEME");
+            return;
+        }
+        Log.d("Downloader", "playStream title=" + (title == null ? "" : title));
+        Intent intent = new Intent(getContext(), PlayerActivity.class)
+                .putExtra(PlayerActivity.EXTRA_URL, trimmedUrl)
+                .putExtra(PlayerActivity.EXTRA_TITLE, title == null ? "" : title)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(intent);
         call.resolve();

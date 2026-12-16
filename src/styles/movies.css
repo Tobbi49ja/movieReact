@@ -249,3 +249,7 @@
 @media (max-width: 768px) {
   .carousel-item { width: 130px; }
 }
+@media (max-width: 480px) {
+  .movie-section { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; }
+  .movie-card { width: 100%; max-width: 195px; }
+}

@@ -39,8 +39,11 @@ import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
+import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.CaptionStyleCompat;
 import androidx.media3.ui.PlayerView;
@@ -72,6 +75,8 @@ import java.util.Locale;
 public class PlayerActivity extends Activity {
 
     public static final String EXTRA_PATH = "com.tobbihub.app.EXTRA_PATH";
+    public static final String EXTRA_URL = "com.tobbihub.app.EXTRA_URL";
+    public static final String EXTRA_TITLE = "com.tobbihub.app.EXTRA_TITLE";
     private static final String STATE_POSITION = "position";
 
     private static final String PREFS_NAME = "player_prefs";
@@ -85,6 +90,8 @@ public class PlayerActivity extends Activity {
     private ExoPlayer player;
     private File videoFile;
     private long savedPosition = 0;
+    private boolean liveStream = false;
+    private String streamUrl = null;
 
     private DownloadManifest manifest;
     private final List<SubtitleEntry> subtitleEntries = new ArrayList<>();
@@ -133,20 +140,27 @@ public class PlayerActivity extends Activity {
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        String path = getIntent().getStringExtra(EXTRA_PATH);
-        if (path == null || !new File(path).isFile()) {
-            Toast.makeText(this, "File not found", Toast.LENGTH_SHORT).show();
-            finish();
-            return;
+        String streamExtra = getIntent().getStringExtra(EXTRA_URL);
+        String streamTitle = getIntent().getStringExtra(EXTRA_TITLE);
+        if (streamExtra != null && !streamExtra.trim().isEmpty()) {
+            liveStream = true;
+            streamUrl = streamExtra.trim();
+        } else {
+            String path = getIntent().getStringExtra(EXTRA_PATH);
+            if (path == null || !new File(path).isFile()) {
+                Toast.makeText(this, "File not found", Toast.LENGTH_SHORT).show();
+                finish();
+                return;
+            }
+            videoFile = new File(path);
+            manifest = DownloadManifest.load(videoFile.getParentFile());
         }
-        videoFile = new File(path);
-        manifest = DownloadManifest.load(videoFile.getParentFile());
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
         playerView = new PlayerView(this);
-        playerView.setUseController(true);
+        playerView.setUseController(!liveStream);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setShowSubtitleButton(false);
@@ -170,13 +184,16 @@ public class PlayerActivity extends Activity {
         ccParams.gravity = Gravity.TOP | Gravity.END;
         ccParams.setMargins(0, dp(12), dp(12), 0);
         root.addView(ccButton, ccParams);
+        ccButton.setVisibility(liveStream ? View.GONE : View.VISIBLE);
         ccButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showSubtitleSheet();
             }
         });
-        playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> ccButton.setVisibility(visibility));
+        playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> {
+            if (!liveStream) ccButton.setVisibility(visibility);
+        });
 
         Button backButton = new Button(this);
         backButton.setText("←");
@@ -199,6 +216,44 @@ public class PlayerActivity extends Activity {
             }
         });
 
+        if (liveStream) {
+            TextView titleView = new TextView(this);
+            titleView.setText(streamTitle == null ? "" : streamTitle);
+            titleView.setTextColor(Color.WHITE);
+            titleView.setTextSize(18);
+            titleView.setPadding(dp(56), dp(12), dp(56), 0);
+            titleView.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            titleView.setMaxLines(1);
+            titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT);
+            titleParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            root.addView(titleView, titleParams);
+
+            final ImageButton playPauseButton = new ImageButton(this);
+            playPauseButton.setImageResource(android.R.drawable.ic_media_pause);
+            playPauseButton.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            playPauseButton.setBackgroundColor(Color.TRANSPARENT);
+            playPauseButton.setPadding(dp(12), dp(12), dp(12), dp(12));
+            playPauseButton.setContentDescription("Play/Pause");
+            int playSize = dp(56);
+            FrameLayout.LayoutParams playParams = new FrameLayout.LayoutParams(playSize, playSize);
+            playParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            playParams.setMargins(0, 0, 0, dp(24));
+            root.addView(playPauseButton, playParams);
+            playPauseButton.setOnClickListener(v -> {
+                if (player == null) return;
+                if (player.isPlaying()) {
+                    player.pause();
+                    playPauseButton.setImageResource(android.R.drawable.ic_media_play);
+                } else {
+                    player.play();
+                    playPauseButton.setImageResource(android.R.drawable.ic_media_pause);
+                }
+            });
+        }
+
         setContentView(root);
         applySubtitleStyle();
         createPlayer();
@@ -206,11 +261,13 @@ public class PlayerActivity extends Activity {
     }
 
     private void createPlayer() {
-        if (player != null || videoFile == null) {
+        if (player != null || (!liveStream && videoFile == null) || (liveStream && streamUrl == null)) {
             return;
         }
-        String path = videoFile.getAbsolutePath();
-        Log.d("PlayerActivity", "open path=" + path + " exists=" + new File(path).exists());
+        if (!liveStream) {
+            String path = videoFile.getAbsolutePath();
+            Log.d("PlayerActivity", "open path=" + path + " exists=" + new File(path).exists());
+        }
 
         DefaultRenderersFactory renderersFactory =
                 new DefaultRenderersFactory(this).setEnableDecoderFallback(true);
@@ -220,7 +277,13 @@ public class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException error) {
-                Toast.makeText(PlayerActivity.this, "Can't play this file", Toast.LENGTH_SHORT).show();
+                if (liveStream && player != null
+                        && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    player.seekToDefaultPosition();
+                    player.prepare();
+                    return;
+                }
+                Toast.makeText(PlayerActivity.this, liveStream ? "Can't play this stream" : "Can't play this file", Toast.LENGTH_SHORT).show();
                 Log.d("PlayerActivity", error.getErrorCodeName() + " " + error.getMessage());
                 finish();
             }
@@ -254,6 +317,20 @@ public class PlayerActivity extends Activity {
                 }
             }
         });
+
+        if (liveStream) {
+            DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                    .setUserAgent("Tobbihub/1.0")
+                    .setConnectTimeoutMs(10000)
+                    .setReadTimeoutMs(10000)
+                    .setAllowCrossProtocolRedirects(true);
+            MediaSource mediaSource = new HlsMediaSource.Factory(httpFactory)
+                    .createMediaSource(MediaItem.fromUri(streamUrl));
+            player.setMediaSource(mediaSource);
+            player.prepare();
+            player.setPlayWhenReady(true);
+            return;
+        }
 
         MediaItem item = buildMediaItem();
         restoreLastSelection();
@@ -341,7 +418,7 @@ public class PlayerActivity extends Activity {
     }
 
     private File resolveSubtitleFile(String relative) {
-        if (relative == null || relative.isEmpty()) return null;
+        if (videoFile == null || relative == null || relative.isEmpty()) return null;
         File folder = videoFile.getParentFile();
         if (folder == null) return null;
         try {
@@ -478,7 +555,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void showSubtitleSheet() {
-        if (isFinishing()) return;
+        if (liveStream || isFinishing()) return;
         if (subtitleSheet != null) {
             subtitleSheet.dismiss();
             subtitleSheet = null;
@@ -900,7 +977,7 @@ public class PlayerActivity extends Activity {
     private JSONObject addSubtitleFile(String content, String lang, String label)
             throws JSONException, IOException {
         DownloadManifest current = ensureManifest();
-        File folder = videoFile.getParentFile();
+        File folder = videoFile != null ? videoFile.getParentFile() : null;
         if (current == null || folder == null) {
             throw new IOException("Missing download folder");
         }

@@ -21,11 +21,16 @@ export default function Navbar() {
   const [recents, setRecents] = useState(() => (isAppUI ? getRecent(RECENT_KEY) : []));
 
   // Legacy web history — the pre-existing write-only store, kept for the browser build
-  const { add: addWebRecent } = useSearchHistory("tobbihub_movie_recent");
+  const { items: recentItems, add: addWebRecent, remove: removeWebRecent, clear: clearWebRecents } = useSearchHistory("tobbihub_movie_recent");
+
+  const dropdownRecents =
+    !searchTerm.trim()
+      ? (isAppUI ? [] : recentItems.slice(0, 8))
+      : recentItems.filter((r) => r.toLowerCase().includes(searchTerm.trim().toLowerCase())).slice(0, 5);
 
   const rememberQuery = (q) => {
+    addWebRecent(q);
     if (isAppUI) setRecents(addRecent(RECENT_KEY, q));
-    else addWebRecent(q);
   };
 
   const { mode, setMode } = useContentMode();
@@ -398,6 +403,9 @@ export default function Navbar() {
                 results={results}
                 loading={loading}
                 clean={clean}
+                recents={dropdownRecents}
+                onRemoveRecent={removeWebRecent}
+                onClearRecents={clearWebRecents}
                 onPickRow={handlePickRow}
                 onClose={() => setSearchOpen(false)}
               />
@@ -424,6 +432,9 @@ export default function Navbar() {
                 results={results}
                 loading={loading}
                 clean={clean}
+                recents={dropdownRecents}
+                onRemoveRecent={removeWebRecent}
+                onClearRecents={clearWebRecents}
                 onPickRow={handlePickRow}
                 onClose={() => setSearchOpen(false)}
               />
@@ -456,6 +467,9 @@ export default function Navbar() {
                 results={results}
                 loading={loading}
                 clean={clean}
+                recents={dropdownRecents}
+                onRemoveRecent={removeWebRecent}
+                onClearRecents={clearWebRecents}
                 onPickRow={handlePickRow}
                 onClose={() => setSearchOpen(false)}
               />

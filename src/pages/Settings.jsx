@@ -5,6 +5,7 @@ import { App } from "@capacitor/app";
 import { isApp } from "../lib/platform";
 import { useContentMode } from "../context/ContentModeContext";
 import { useDataSaver } from "../utils/dataSaver";
+import { useWifiOnly } from "../utils/wifiOnly";
 import { useAuth } from "../context/AuthContext";
 import useDownloads from "../hooks/useDownloads";
 import { deleteDownloadWithFile } from "../lib/downloads";
@@ -27,6 +28,7 @@ function formatBytes(bytes) {
 export default function Settings() {
   const { mode, setMode } = useContentMode();
   const { enabled: dataSaver, toggle: toggleDataSaver } = useDataSaver();
+  const { enabled: wifiOnly, toggle: toggleWifiOnly } = useWifiOnly();
   const { user, logout } = useAuth();
   const downloads = useDownloads();
   const [version, setVersion] = useState("");
@@ -115,6 +117,16 @@ export default function Settings() {
         >
           <span className="settings-label">Data Saver</span>
           <span className={dataSaver ? "app-switch is-on" : "app-switch"} />
+        </button>
+        <button
+          type="button"
+          className="settings-row"
+          role="switch"
+          aria-checked={wifiOnly}
+          onClick={toggleWifiOnly}
+        >
+          <span className="settings-label">Download on Wi-Fi only</span>
+          <span className={wifiOnly ? "app-switch is-on" : "app-switch"} />
         </button>
         <div className="settings-row">
           <span className="settings-label">Storage used by downloads</span>

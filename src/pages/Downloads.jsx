@@ -2,7 +2,7 @@ import { FiDownload, FiInbox, FiPause, FiPlay, FiTrash2 } from "react-icons/fi";
 import { useState } from "react";
 import SEOHelmet from "../components/seo/SEOHelmet";
 import useDownloads from "../hooks/useDownloads";
-import { pause, resume, play } from "../lib/downloader";
+import { pause, resume, play, exportFile, onExportProgress } from "../lib/downloader";
 import { deleteDownloadWithFile } from "../lib/downloads";
 import { resolveForProvider } from "../lib/resolver";
 import "../styles/downloads.css";
@@ -65,6 +65,7 @@ function friendlyError(code, fallback) {
 export default function DownloadsPage() {
   const downloads = useDownloads();
   const [toast, setToast] = useState("");
+  const [exportBusy, setExportBusy] = useState({});
 
   const handlePlay = async (download) => {
     try {
@@ -79,10 +80,49 @@ export default function DownloadsPage() {
     }
   };
 
-  const handleTogglePause = (download) => {
+  const handleExport = async (download) => {
+    if (exportBusy[download.id] !== undefined) return;
+    setExportBusy((prev) => ({ ...prev, [download.id]: 0 }));
+    let listenerHandle = null;
+    try {
+      listenerHandle = await onExportProgress((d) => {
+        if (d?.path === download.path) {
+          setExportBusy((prev) => ({ ...prev, [download.id]: d.percent ?? d.progress ?? 0 }));
+        }
+      });
+      await exportFile(download.path, download.title);
+      alert("Saved to Movies/Tobbihub");
+    } catch (e) {
+      const code = e?.code || e?.message;
+      if (code === "EXPORT_UNSUPPORTED") alert("Export needs Android 10 or newer.");
+      else if (code === "NO_SPACE") alert("Not enough free space to export.");
+      else alert("Export failed.");
+    } finally {
+      if (listenerHandle) {
+        try { await listenerHandle.remove(); } catch {}
+      }
+      setExportBusy((prev) => {
+        const next = { ...prev };
+        delete next[download.id];
+        return next;
+      });
+    }
+  };
+
+  const handleTogglePause = async (download) => {
     const canPause = ["queued", "downloading"].includes(download.status);
     if (canPause) pause(download.id);
-    else resume(download.id);
+    else {
+      try {
+        await resume(download.id);
+      } catch (e) {
+        if (e?.code === "WIFI_ONLY") {
+          alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
+          return;
+        }
+        throw e;
+      }
+    }
   };
 
   const handleDelete = async (id) => {
@@ -103,7 +143,7 @@ export default function DownloadsPage() {
       if (!quality) throw new Error("No matching quality found.");
       await resume(download.id, { quality, headers: result?.headers || {} });
     } catch (e) {
-      alert(e?.message || "Retry failed.");
+      alert(e?.code === "WIFI_ONLY" ? "Wi-Fi only is on. Connect to Wi-Fi to resume." : e?.message || "Retry failed.");
     }
   };
 
@@ -162,6 +202,11 @@ export default function DownloadsPage() {
                       {download.status === "done" && (
                         <button type="button" className="downloads-overlay-btn play" onClick={(e) => { e.stopPropagation(); handlePlay(download); }} aria-label="Play download">
                           <FiPlay aria-hidden="true" />
+                        </button>
+                      )}
+                      {download.status === "done" && (
+                        <button type="button" className="downloads-overlay-btn" onClick={(e) => { e.stopPropagation(); handleExport(download); }} aria-label="Export download">
+                          {exportBusy[download.id] !== undefined ? `${exportBusy[download.id]}%` : <FiDownload aria-hidden="true" />}
                         </button>
                       )}
                       <button

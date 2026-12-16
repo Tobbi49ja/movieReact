@@ -26,6 +26,7 @@ public class DownloadManifest {
     public long estBytes = -1;
     public String container;
     public boolean hasAudio = false;
+    public boolean audioDropped = false;
     public long createdAt = 0;
     public long updatedAt = 0;
     public String errorCode = null;
@@ -93,6 +94,7 @@ public class DownloadManifest {
             json.put("estBytes", estBytes);
             json.put("container", container);
             json.put("hasAudio", hasAudio);
+            json.put("audioDropped", audioDropped);
             json.put("createdAt", createdAt);
             json.put("updatedAt", updatedAt);
             json.put("errorCode", errorCode);
@@ -129,6 +131,7 @@ public class DownloadManifest {
         m.estBytes = json.optLong("estBytes", -1);
         m.container = json.optString("container", "");
         m.hasAudio = json.optBoolean("hasAudio", false);
+        m.audioDropped = json.optBoolean("audioDropped", false);
         m.createdAt = json.optLong("createdAt", 0);
         m.updatedAt = json.optLong("updatedAt", 0);
         m.errorCode = json.optString("errorCode", null);

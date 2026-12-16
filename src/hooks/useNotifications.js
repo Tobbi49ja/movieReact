@@ -8,9 +8,11 @@ const BACKEND_URL =
     : "https://moviereact-zzye.onrender.com");
 
 const SEEN_KEY = "tb_notif_seen";
-const CACHE_KEY = "tb_notif_cache";
+const CACHE_KEY = "tb_notif_cache_v12";
 const NOTIF_TTL_MS = 24 * 60 * 60 * 1000;
 const FETCH_THROTTLE_MS = 60 * 1000;
+
+try { localStorage.removeItem("tb_notif_cache"); } catch {}
 
 function readCache() {
   try {

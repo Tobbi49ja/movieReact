@@ -367,6 +367,9 @@ public class Finalizer {
             try {
                 vEx = new MediaExtractor();
                 vEx.setDataSource(videoFile.getAbsolutePath());
+                for (int i = 0; i < vEx.getTrackCount(); i++) {
+                    Log.d("Downloader", "vEx track " + i + " mime=" + vEx.getTrackFormat(i).getString(MediaFormat.KEY_MIME));
+                }
                 int videoTrack = selectTrack(vEx, "video/");
                 if (videoTrack < 0) {
                     throw new IllegalStateException("No video track found in video.mp4");
@@ -375,6 +378,7 @@ public class Finalizer {
                 MediaFormat vFormat = vEx.getTrackFormat(videoTrack);
 
                 int audioTrack = -1;
+                int embeddedAudioTrack = -1;
                 MediaFormat aFormat = null;
                 if (hasAudioFile) {
                     aEx = new MediaExtractor();
@@ -386,9 +390,17 @@ public class Finalizer {
                     aEx.selectTrack(audioTrack);
                     aFormat = aEx.getTrackFormat(audioTrack);
                 }
+                if (!hasAudioFile) {
+                    embeddedAudioTrack = selectTrack(vEx, "audio/");
+                    if (embeddedAudioTrack >= 0) {
+                        aFormat = vEx.getTrackFormat(embeddedAudioTrack);
+                    }
+                }
 
                 Log.d("Downloader", "REMUX video.mp4=" + videoFile.length()
                         + " audio.mp4=" + (hasAudioFile ? audioFile.length() : 0));
+                Log.d("Downloader", "audio source=" + (hasAudioFile ? "file" : embeddedAudioTrack >= 0 ? "embedded" : "none")
+                        + " mime=" + (aFormat != null ? aFormat.getString(MediaFormat.KEY_MIME) : "null"));
 
                 if (tmpFile.exists() && !tmpFile.delete()) {
                     throw new IllegalStateException("Cannot delete stale tmp file");
@@ -396,7 +408,18 @@ public class Finalizer {
 
                 muxer = new MediaMuxer(tmpFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
                 int videoMuxTrack = muxer.addTrack(vFormat);
-                int audioMuxTrack = aFormat != null ? muxer.addTrack(aFormat) : -1;
+                int audioMuxTrack;
+                String audioMime = aFormat != null ? aFormat.getString(MediaFormat.KEY_MIME) : null;
+                try {
+                    audioMuxTrack = aFormat != null ? muxer.addTrack(aFormat) : -1;
+                } catch (Exception e) {
+                    Log.d("Downloader", "audio addTrack failed mime=" + audioMime + " " + e.getMessage());
+                    audioMuxTrack = -1;
+                    embeddedAudioTrack = -1;
+                    if (m != null) {
+                        m.audioDropped = true;
+                    }
+                }
                 Log.d("Downloader", "REMUX addTrack video_index=" + videoMuxTrack + " audio_index=" + audioMuxTrack);
 
                 if (vFormat.containsKey(MediaFormat.KEY_ROTATION)) {
@@ -418,49 +441,85 @@ public class Finalizer {
 
                 long videoSamples = 0;
                 long audioSamples = 0;
-                long videoTime = vEx.getSampleTime();
-                long audioTime = aEx != null ? aEx.getSampleTime() : -1;
 
-                while (videoTime != -1 || audioTime != -1) {
-                    boolean takeVideo = audioTime == -1 || (videoTime != -1 && videoTime <= audioTime);
-                    MediaExtractor extractor = takeVideo ? vEx : aEx;
-                    int muxTrack = takeVideo ? videoMuxTrack : audioMuxTrack;
+                if (embeddedAudioTrack >= 0 && aEx == null) {
+                    vEx.selectTrack(videoTrack);
+                    vEx.selectTrack(embeddedAudioTrack);
+                    while (true) {
+                        buffer.clear();
+                        int size = vEx.readSampleData(buffer, 0);
+                        if (size < 0) break;
+                        int t = vEx.getSampleTrackIndex();
+                        if (t < 0) break;
+                        int muxTrack = (t == videoTrack) ? videoMuxTrack : audioMuxTrack;
+                        bufferInfo.offset = 0;
+                        bufferInfo.size = size;
+                        bufferInfo.presentationTimeUs = vEx.getSampleTime();
+                        bufferInfo.flags = (vEx.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                                ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                        muxer.writeSampleData(muxTrack, buffer, bufferInfo);
+                        long s = vEx.getSampleSize();
+                        if (s > 0) processedBytes += s;
+                        vEx.advance();
 
-                    buffer.clear();
-                    int size = extractor.readSampleData(buffer, 0);
-                    if (size < 0) {
-                        if (takeVideo) {
-                            videoTime = -1;
+                        if (t == videoTrack) {
+                            videoSamples++;
                         } else {
-                            audioTime = -1;
+                            audioSamples++;
                         }
-                        continue;
+
+                        long now = System.currentTimeMillis();
+                        if (now - lastProgressMs >= 1000) {
+                            int percent = (int) Math.min(99, processedBytes * 100 / Math.max(1, totalBytes));
+                            emitFinishing(l, m, percent);
+                            lastProgressMs = now;
+                        }
                     }
+                } else {
+                    long videoTime = vEx.getSampleTime();
+                    long audioTime = aEx != null ? aEx.getSampleTime() : -1;
 
-                    int sampleFlags = extractor.getSampleFlags();
-                    bufferInfo.offset = 0;
-                    bufferInfo.size = size;
-                    bufferInfo.presentationTimeUs = extractor.getSampleTime();
-                    bufferInfo.flags = (sampleFlags & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
-                            ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
-                    muxer.writeSampleData(muxTrack, buffer, bufferInfo);
-                    long s = extractor.getSampleSize();
-                    if (s > 0) processedBytes += s;
-                    extractor.advance();
+                    while (videoTime != -1 || audioTime != -1) {
+                        boolean takeVideo = audioTime == -1 || (videoTime != -1 && videoTime <= audioTime);
+                        MediaExtractor extractor = takeVideo ? vEx : aEx;
+                        int muxTrack = takeVideo ? videoMuxTrack : audioMuxTrack;
 
-                    if (takeVideo) {
-                        videoSamples++;
-                        videoTime = vEx.getSampleTime();
-                    } else {
-                        audioSamples++;
-                        audioTime = aEx.getSampleTime();
-                    }
+                        buffer.clear();
+                        int size = extractor.readSampleData(buffer, 0);
+                        if (size < 0) {
+                            if (takeVideo) {
+                                videoTime = -1;
+                            } else {
+                                audioTime = -1;
+                            }
+                            continue;
+                        }
 
-                    long now = System.currentTimeMillis();
-                    if (now - lastProgressMs >= 1000) {
-                        int percent = (int) Math.min(99, processedBytes * 100 / Math.max(1, totalBytes));
-                        emitFinishing(l, m, percent);
-                        lastProgressMs = now;
+                        int sampleFlags = extractor.getSampleFlags();
+                        bufferInfo.offset = 0;
+                        bufferInfo.size = size;
+                        bufferInfo.presentationTimeUs = extractor.getSampleTime();
+                        bufferInfo.flags = (sampleFlags & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                                ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                        muxer.writeSampleData(muxTrack, buffer, bufferInfo);
+                        long s = extractor.getSampleSize();
+                        if (s > 0) processedBytes += s;
+                        extractor.advance();
+
+                        if (takeVideo) {
+                            videoSamples++;
+                            videoTime = vEx.getSampleTime();
+                        } else {
+                            audioSamples++;
+                            audioTime = aEx.getSampleTime();
+                        }
+
+                        long now = System.currentTimeMillis();
+                        if (now - lastProgressMs >= 1000) {
+                            int percent = (int) Math.min(99, processedBytes * 100 / Math.max(1, totalBytes));
+                            emitFinishing(l, m, percent);
+                            lastProgressMs = now;
+                        }
                     }
                 }
 

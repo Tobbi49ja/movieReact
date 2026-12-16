@@ -8,6 +8,9 @@ export default function SearchSuggestions({
   results = [],
   loading = false,
   clean = "",
+  recents = [],
+  onRemoveRecent,
+  onClearRecents,
   onPickRow,
   onClose,
 }) {
@@ -73,12 +76,51 @@ export default function SearchSuggestions({
     };
   }, [trimmed, onClose]);
 
-  if (!trimmed) return null;
+  if (!trimmed && recents.length === 0) return null;
 
   const pickRow = (e, text) => {
     e.preventDefault();
     if (onPickRow) onPickRow(text);
   };
+
+  const renderRecentRow = (r) => (
+    <div key={r} className="sugg-row">
+      <button
+        type="button"
+        className="sugg-title-text"
+        style={{ background: "none", border: "none", color: "inherit", textAlign: "left", cursor: "pointer", flex: 1, padding: 0, font: "inherit" }}
+        onMouseDown={(e) => pickRow(e, r)}
+      >
+        {r}
+      </button>
+      <button
+        type="button"
+        aria-label={`Remove ${r}`}
+        style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: "0 4px", font: "inherit", fontSize: "1rem", lineHeight: 1, flexShrink: 0 }}
+        onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); if (onRemoveRecent) onRemoveRecent(r); }}
+      >
+        ×
+      </button>
+    </div>
+  );
+
+  if (!trimmed) {
+    return (
+      <div ref={rootRef} className="search-suggestions" role="listbox" aria-label="Search suggestions">
+        <div className="sugg-row" style={{ justifyContent: "space-between", cursor: "default" }}>
+          <span className="sugg-title-text">Recent searches</span>
+          <button
+            type="button"
+            style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, font: "inherit", fontSize: "0.85rem" }}
+            onMouseDown={(e) => { e.preventDefault(); if (onClearRecents) onClearRecents(); }}
+          >
+            Clear all
+          </button>
+        </div>
+        {recents.map((r) => renderRecentRow(r))}
+      </div>
+    );
+  }
 
   return (
     <div ref={rootRef} className="search-suggestions" role="listbox" aria-label="Search suggestions">
@@ -92,6 +134,15 @@ export default function SearchSuggestions({
         <span className="sugg-ico">🔍</span>
         <span className="sugg-title-text">{trimmed}</span>
       </div>
+
+      {recents.length > 0 && (
+        <>
+          <div className="sugg-row" style={{ cursor: "default", paddingBottom: 2 }}>
+            <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Recent</span>
+          </div>
+          {recents.map((r) => renderRecentRow(r))}
+        </>
+      )}
 
       {loading && items.length === 0 ? (
         [0, 1, 2, 3].map((i) => (

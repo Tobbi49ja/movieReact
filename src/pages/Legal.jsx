@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiArrowLeft } from "react-icons/fi";
-import { LEGAL, LEGAL_UPDATED, fill } from "../content/legal";
+import { fill } from "../content/legal";
 import { getAppConfigSync, fetchAppConfig } from "../utils/appConfig";
 import { cachedGet } from "../lib/apiCache";
 import axios from "axios";
@@ -92,7 +92,6 @@ export default function Legal({ doc }) {
   }, [doc]);
 
   const hasCustom = Boolean(legalContent && legalContent.trim());
-  const sections = LEGAL?.[doc] || LEGAL?.terms || [];
   let parsedCustom = null;
   if (hasCustom) {
     try {
@@ -114,23 +113,16 @@ export default function Legal({ doc }) {
         <FiArrowLeft />
       </button>
       <h1>{title}</h1>
-      <p className="legal-updated">
-        Last updated{" "}
-        {hasCustom && legalUpdatedAt
-          ? new Date(legalUpdatedAt).toLocaleDateString()
-          : LEGAL_UPDATED}
-      </p>
-      {!hasCustom || !parsedCustom ? (
-        <>
-          {sections.map((s, i) => (
-            <section key={i} className="legal-section">
-              <h2>{fill(s?.h, vars)}</h2>
-              {(Array.isArray(s?.p) ? s.p : [s?.p]).map((para, j) => (
-                <p key={j}>{fill(para, vars)}</p>
-              ))}
-            </section>
-          ))}
-        </>
+      {hasCustom && parsedCustom && (
+        <p className="legal-updated">
+          Last updated{" "}
+          {legalUpdatedAt ? new Date(legalUpdatedAt).toLocaleDateString() : null}
+        </p>
+      )}
+      {legalLoading ? (
+        <p className="legal-updated">Loading…</p>
+      ) : !(hasCustom && parsedCustom) ? (
+        <p className="legal-section-body">Coming soon. We're finalizing this page.</p>
       ) : null}
       {hasCustom && parsedCustom && (
         <div className="legal-custom">
