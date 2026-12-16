@@ -886,7 +886,6 @@ public class DownloadEngine {
         private int downloadWithRetries(String url, Map<String, String> headers, File dest, int segIndex) {
             String host = hostOnly(url);
             for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-                DownloadLog.log(context, "attempt=" + attempt + " host=" + host + " seg=" + segIndex);
                 if (offlineGaveUp.get()) {
                     DownloadLog.log(context, "return 0 offlineGaveUp");
                     return 0;
@@ -896,7 +895,6 @@ public class DownloadEngine {
                     return 0;
                 }
                 boolean online = waitOnline();
-                DownloadLog.log(context, "waitOnline=" + online);
                 if (!online) {
                     if (paused.get() && !cancelled.get() && !aborted.get()) {
                         // paused: the wait-loop below blocks until resume
@@ -908,8 +906,18 @@ public class DownloadEngine {
                         return 0;
                     }
                 }
-                while (paused.get() && !cancelled.get() && !aborted.get()) {
-                    try { Thread.sleep(200); } catch (InterruptedException ignored) {}
+                if (NetUtil.blockedByWifiOnly(context)) {
+                    DownloadLog.log(context, "wifiOnly stall");
+                }
+                while (true) {
+                    while (paused.get() && !cancelled.get() && !aborted.get()) {
+                        try { Thread.sleep(200); } catch (InterruptedException ignored) {}
+                    }
+                    if (cancelled.get() || aborted.get()) {
+                        DownloadLog.log(context, "return 0 cancelled");
+                        return 0;
+                    }
+                    if (NetUtil.waitForWifiAllowed(context, cancelled, paused, aborted)) break;
                 }
                 if (cancelled.get() || aborted.get()) {
                     DownloadLog.log(context, "return 0 cancelled");
@@ -921,7 +929,7 @@ public class DownloadEngine {
                     AtomicLong bytes = new AtomicLong(0);
                     AtomicLong contentLength = new AtomicLong(-1);
                     int code = HttpUtil.downloadToFile(url, headers, dest, cancelled, paused, bytes, contentLength);
-                    DownloadLog.log(context, "code=" + code);
+                    if (code < 200 || code >= 300) DownloadLog.log(context, "code=" + code);
                     if (code >= 200 && code < 300) {
                         long written = dest.length();
                         long expected = contentLength.get();

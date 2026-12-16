@@ -7,7 +7,10 @@ const Downloader = registerPlugin('Downloader');
 async function assertNetworkAllowed() {
   if (!isWifiOnly()) return;
   let s = null;
-  try { s = await Downloader.networkStatus(); } catch { return; }
+  try { s = await Downloader.networkStatus(); } catch {
+    if (Capacitor.isNativePlatform()) { const e = new Error("WIFI_ONLY"); e.code = "WIFI_ONLY"; throw e; }
+    return;
+  }
   if (s && s.unmetered === false) { const e = new Error("WIFI_ONLY"); e.code = "WIFI_ONLY"; throw e; }
 }
 
@@ -24,6 +27,7 @@ export const cancel = (id) => Downloader.cancel({ id });
 export const list = () => Downloader.list();
 export const storageInfo = () => Downloader.storageInfo();
 export const networkStatus = () => Downloader.networkStatus();
+export const syncWifiOnly = () => Downloader.setWifiOnly({ enabled: isWifiOnly() }).catch(() => {});
 export const play = (path) => Downloader.play({ path });
 export const playStream = ({ url, title } = {}) => Downloader.playStream({ url, title });
 export const exportFile = (path, title) => Downloader.exportFile({ path, title });
@@ -84,6 +88,7 @@ export async function initDownloader() {
       invalidateResolveCache(failed?.providerId, failed?.embedUrl);
     }),
   ];
+  syncWifiOnly();
 }
 
 export function cleanupDownloader() {

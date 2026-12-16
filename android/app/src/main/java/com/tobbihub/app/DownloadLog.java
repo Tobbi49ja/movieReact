@@ -13,7 +13,9 @@ public final class DownloadLog {
             if (root == null) return;
             File file = new File(root, "downloader.log");
             if (file.exists() && file.length() > 512 * 1024) {
-                file.delete();
+                File rotated = new File(root, "downloader.log.1");
+                if (rotated.exists()) rotated.delete();
+                file.renameTo(rotated);
             }
             try (FileWriter w = new FileWriter(file, true)) {
                 w.write(System.currentTimeMillis() + " " + msg + "\n");

@@ -33,7 +33,7 @@ export function isWifiOnly() {
   return DEFAULT_OFF;
 }
 
-export function setWifiOnly(bool) {
+export async function setWifiOnly(bool) {
   const value = !!bool;
   try {
     localStorage.setItem(STORAGE_KEY, value ? "1" : "0");
@@ -41,6 +41,12 @@ export function setWifiOnly(bool) {
     // ignore
   }
   notify(value);
+  try {
+    const { syncWifiOnly } = await import('../lib/downloader');
+    syncWifiOnly();
+  } catch {
+    // ignore
+  }
   return value;
 }
 

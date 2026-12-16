@@ -199,6 +199,13 @@ public class DownloaderPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setWifiOnly(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        NetUtil.setWifiOnly(getContext(), enabled);
+        call.resolve();
+    }
+
+    @PluginMethod
     public void storageInfo(PluginCall call) {
         File baseDir = getContext().getExternalFilesDir(Environment.DIRECTORY_MOVIES);
         File dir = baseDir != null ? baseDir : getContext().getFilesDir();
