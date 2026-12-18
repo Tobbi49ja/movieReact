@@ -1,4 +1,6 @@
 import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
+import { useState, useEffect, useRef } from "react";
 import { getPlayerSandbox } from "../lib/platform";
 
 const forceSandbox = () => {
@@ -39,7 +41,49 @@ export default function ProviderPlayer({
   sandbox = false,
   iframeRef,
   style,
+  reloadKey = 0,
 }) {
+  const [iframeKey, setIframeKey] = useState(0);
+  const mountedRef = useRef(false);
+  const wasActiveRef = useRef(true);
+  const wasHiddenRef = useRef(false);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    mountedRef.current = true;
+    wasActiveRef.current = true;
+    wasHiddenRef.current = false;
+
+    const sub = App.addListener("appStateChange", (state) => {
+      if (state.isActive && mountedRef.current && !wasActiveRef.current) {
+        setIframeKey((k) => k + 1);
+      }
+      wasActiveRef.current = state.isActive;
+    });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        wasHiddenRef.current = true;
+        return;
+      }
+      if (
+        document.visibilityState === "visible" &&
+        mountedRef.current &&
+        wasHiddenRef.current
+      ) {
+        setIframeKey((k) => k + 1);
+        wasHiddenRef.current = false;
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      mountedRef.current = false;
+      Promise.resolve(sub).then((h) => h.remove());
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
   const handleLoad = () => {
     if (iframeRef?.current) injectAdGuard(iframeRef.current);
     if (onLoad) onLoad();
@@ -47,6 +91,7 @@ export default function ProviderPlayer({
 
   return (
     <iframe
+      key={`${iframeKey}-${reloadKey}`}
       ref={iframeRef}
       src={src}
       title={title}

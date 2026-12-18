@@ -1,5 +1,5 @@
 // src/pages/WatchPage.jsx
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
@@ -42,7 +42,6 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ||
 
 export default function WatchPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -471,14 +470,6 @@ export default function WatchPage() {
     setActiveSource(preferredIndex);
   }, []);
 
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-      return;
-    }
-    navigate("/");
-  };
-
   if (loading && !movie) return <Loader />;
   if (error) {
     return (
@@ -545,32 +536,6 @@ export default function WatchPage() {
           })()}
         </div>
 
-        <button
-          type="button"
-          onClick={handleBack}
-          aria-label="Go back"
-          style={{
-            position: "fixed",
-            top: "calc(env(safe-area-inset-top, 0px) + 12px)",
-            left: "12px",
-            width: 44,
-            height: 44,
-            borderRadius: "50%",
-            border: "1px solid rgba(255,255,255,0.12)",
-            background: "rgba(15, 23, 42, 0.72)",
-            color: "#f8fafc",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 22,
-            lineHeight: 1,
-            cursor: "pointer",
-            zIndex: 2000,
-            boxShadow: "0 8px 20px rgba(15, 23, 42, 0.3)",
-          }}
-        >
-          ←
-        </button>
         {isApp && (
           <button
             type="button"
@@ -664,6 +629,7 @@ export default function WatchPage() {
             ) : (
               <ProviderPlayer
                 key={`${activeSource}-${reloadKey}`}
+                reloadKey={reloadKey}
                 iframeRef={iframeRef}
                 src={embedUrl}
                 sandbox={SOURCES[activeSource].sandbox}
@@ -676,6 +642,13 @@ export default function WatchPage() {
             <FiMaximize /> Fullscreen
           </button>
           <button
+            className="fullscreen-btn"
+            onClick={() => setReloadKey((k) => k + 1)}
+            aria-label="Reload player"
+          >
+            Reload player
+          </button>
+          <button
             className="download-btn"
             onClick={() => setIsDownloadModalOpen(true)}
             aria-label="Open download options"
@@ -683,12 +656,6 @@ export default function WatchPage() {
             <FiDownload /> Download
           </button>
         </div>
-      </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
-        <button className="btn btn-ghost" onClick={() => {
-          if (playerWrapRef.current?.requestFullscreen) playerWrapRef.current.requestFullscreen();
-        }}>⛶ Fullscreen</button>
-        <button className="btn btn-ghost" onClick={() => setReloadKey(k => k + 1)}>⟳ Reload player</button>
       </div>
 
       {/* Reactions */}

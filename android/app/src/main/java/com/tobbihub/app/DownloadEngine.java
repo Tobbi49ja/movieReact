@@ -36,8 +36,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public class DownloadEngine {
     private static final String TAG = "DownloadEngine";
-    private static final int MAX_RETRIES = 3;
-    private static final int[] RETRY_DELAYS_MS = {1000, 2000, 4000};
+    private static final int MAX_RETRIES = 5;
+    private static final int[] RETRY_DELAYS_MS = {1000, 2000, 4000, 8000, 12000};
     private static final int WORKER_THREADS = 3;
     private static final int MAX_CONCURRENT_DOWNLOADS = 2;
     private static final int SAVE_INTERVAL_MS = 5000;
@@ -487,7 +487,11 @@ public class DownloadEngine {
             HttpUtil.Result result = HttpUtil.fetchText(qualityUrl, headers);
             if (result.code != 200) {
                 if (paused.get() || cancelled.get()) return;
-                fail("NETWORK", "Failed to fetch playlist: HTTP " + result.code);
+                if (result.code == 401 || result.code == 403 || result.code == 410) {
+                    fail("EXPIRED", "Stream expired or access denied");
+                } else {
+                    fail("NETWORK", "Failed to fetch playlist: HTTP " + result.code);
+                }
                 return;
             }
 
@@ -547,7 +551,11 @@ public class DownloadEngine {
             HttpUtil.Result playlistResult = HttpUtil.fetchText(qualityUrl, headers);
             if (playlistResult.code != 200) {
                 if (paused.get() || cancelled.get()) return;
-                fail("NETWORK", "Failed to fetch playlist: HTTP " + playlistResult.code);
+                if (playlistResult.code == 401 || playlistResult.code == 403 || playlistResult.code == 410) {
+                    fail("EXPIRED", "Stream expired or access denied");
+                } else {
+                    fail("NETWORK", "Failed to fetch playlist: HTTP " + playlistResult.code);
+                }
                 return;
             }
             PlaylistParser.Parsed parsed = PlaylistParser.parseMedia(playlistResult.body, qualityUrl);
@@ -572,7 +580,11 @@ public class DownloadEngine {
                 HttpUtil.Result audioResult = HttpUtil.fetchText(audioUrl, headers);
                 if (audioResult.code != 200) {
                     if (paused.get() || cancelled.get()) return;
-                    fail("AUDIO_NETWORK", "Failed to fetch audio playlist: HTTP " + audioResult.code);
+                    if (audioResult.code == 401 || audioResult.code == 403 || audioResult.code == 410) {
+                        fail("EXPIRED", "Stream expired or access denied");
+                    } else {
+                        fail("AUDIO_NETWORK", "Failed to fetch audio playlist: HTTP " + audioResult.code);
+                    }
                     return;
                 }
                 PlaylistParser.Parsed audioParsed = PlaylistParser.parseMedia(audioResult.body, audioUrl);
@@ -813,7 +825,7 @@ public class DownloadEngine {
                             return;
                         }
                     }
-                    for (int pass = 0; pass < 2 && !aborted.get() && !offlineGaveUp.get(); pass++) {
+                    for (int pass = 0; pass < 4 && !aborted.get() && !offlineGaveUp.get(); pass++) {
                         boolean anyMissing = false;
                         for (int i = 0; i < manifest.segTotal && !cancelled.get() && !aborted.get(); i++) {
                             File f = new File(folder, String.format("seg_%05d.seg", i));
@@ -833,6 +845,12 @@ public class DownloadEngine {
                             }
                         }
                         if (!anyMissing) break;
+                        if (pass < 3 && !aborted.get() && !offlineGaveUp.get()) {
+                            long coolOffEnd = System.currentTimeMillis() + 5000;
+                            while (System.currentTimeMillis() < coolOffEnd && !cancelled.get() && !aborted.get() && !paused.get()) {
+                                try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+                            }
+                        }
                     }
                     synchronized (manifest) {
                         manifest.segDone = countSegFiles(folder, manifest.segTotal);
@@ -871,6 +889,7 @@ public class DownloadEngine {
                 }
 
             } catch (Exception e) {
+                DownloadLog.log(context, "EXC " + e.getClass().getName() + ": " + e.getMessage() + " @ " + (e.getStackTrace().length > 0 ? e.getStackTrace()[0].toString() : "?"));
                 progressFuture.cancel(false);
                 saveFuture.cancel(false);
                 if (!aborted.get() && !expiredEmitted.get()) {
@@ -1148,6 +1167,7 @@ public class DownloadEngine {
         }
 
         private void fail(String code, String msg) {
+            DownloadLog.log(context, "FAIL " + code + " " + msg);
             manifest.status = "failed";
             manifest.errorCode = code;
             manifest.error = msg;

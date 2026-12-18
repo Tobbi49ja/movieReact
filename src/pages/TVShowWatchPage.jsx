@@ -1,5 +1,5 @@
 // src/pages/TVShowWatchPage.jsx
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { setImmersiveView } from "../lib/immersiveView";
 import { Capacitor } from "@capacitor/core";
@@ -42,7 +42,6 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ||
 
 export default function TVShowWatchPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const API_KEY = import.meta.env.VITE_TMDB_API_KEY;
 
   const [show, setShow] = useState(null);
@@ -68,6 +67,7 @@ export default function TVShowWatchPage() {
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [similarShows, setSimilarShows] = useState([]);
   const [isImmersive, setIsImmersive] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     setImmersiveView(isImmersive);
     return () => setImmersiveView(false);
@@ -549,14 +549,6 @@ export default function TVShowWatchPage() {
     setShowEpisodePanel(false); // collapse after picking
   };
 
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-      return;
-    }
-    navigate("/");
-  };
-
   if (showLoading && !show) return <Loader />;
   if (error) {
     return (
@@ -632,32 +624,6 @@ export default function TVShowWatchPage() {
           })()}
         </div>
 
-        <button
-          type="button"
-          onClick={handleBack}
-          aria-label="Go back"
-          style={{
-            position: "fixed",
-            top: "calc(env(safe-area-inset-top, 0px) + 12px)",
-            left: "12px",
-            width: 44,
-            height: 44,
-            borderRadius: "50%",
-            border: "1px solid rgba(255,255,255,0.12)",
-            background: "rgba(15, 23, 42, 0.72)",
-            color: "#f8fafc",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 22,
-            lineHeight: 1,
-            cursor: "pointer",
-            zIndex: 2000,
-            boxShadow: "0 8px 20px rgba(15, 23, 42, 0.3)",
-          }}
-        >
-          ←
-        </button>
         {isApp && (
           <button
             type="button"
@@ -745,6 +711,7 @@ export default function TVShowWatchPage() {
             ) : (
               <ProviderPlayer
                 key={`${activeSource}-${selectedSeason}-${selectedEpisode?.episode_number}`}
+                reloadKey={reloadKey}
                 iframeRef={iframeRef}
                 src={embedUrl}
                 title={selectedEpisode ? `S${selectedSeason} E${selectedEpisode.episode_number}` : "TV Player"}
@@ -758,6 +725,13 @@ export default function TVShowWatchPage() {
           <div className="player-actions">
             <button className="fullscreen-btn" onClick={handleFullscreen} aria-label="Fullscreen">
               <FiMaximize /> Fullscreen
+            </button>
+            <button
+              className="fullscreen-btn"
+              onClick={() => setReloadKey((k) => k + 1)}
+              aria-label="Reload player"
+            >
+              Reload player
             </button>
             <button
               className="download-btn"

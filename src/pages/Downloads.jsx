@@ -52,7 +52,8 @@ const FRIENDLY = {
   LIVE: "Live streams can't be downloaded.",
   UNSUPPORTED: "This format is not supported for download.",
   NO_SPACE: "Not enough storage space.",
-  NETWORK: "Network error during download.",
+  NETWORK: "Connection was too slow or dropped. Tap Retry to continue.",
+  INCOMPLETE: "Some parts did not download. Tap Retry to continue.",
   MUX_FAILED: "Failed to process the downloaded file.",
   FINALIZE_UNSUPPORTED: "Unable to finalize this download format.",
   EXPIRED: "Download link expired.",
@@ -245,8 +246,31 @@ export default function DownloadsPage() {
                     {download.status === "failed" && (
                       <div className="downloads-card-error">
                         {friendlyError(download.errorCode, download.error || download.message)}
-                        {download.errorCode === "EXPIRED" && (
-                          <button type="button" className="downloads-retry-btn" onClick={() => handleRetryExpired(download)}>Retry</button>
+                        {download.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(download.errorCode) && (
+                          <button
+                            type="button"
+                            className="downloads-retry-btn"
+                            onClick={async () => {
+                              try {
+                                await handleRetryExpired(download);
+                                return;
+                              } catch {
+                                // fall through to plain resume below
+                              }
+                              try {
+                                await resume(download.id);
+                              } catch (e) {
+                                if (e?.code === "WIFI_ONLY") {
+                                  alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
+                                  return;
+                                }
+                                setToast((e && (e.message || e.code)) || "Retry failed.");
+                                setTimeout(() => setToast(""), 4000);
+                              }
+                            }}
+                          >
+                            Retry
+                          </button>
                         )}
                       </div>
                     )}

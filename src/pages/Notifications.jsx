@@ -1,8 +1,25 @@
 import { useEffect, useRef } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate, useNavigate, matchPath } from "react-router-dom";
 import { Browser } from "@capacitor/browser";
 import useNotifications from "../hooks/useNotifications";
 import { isApp } from "../lib/platform";
+
+const ROUTE_PATTERNS = [
+  "/", "/movies", "/tvshows", "/search", "/livetv",
+  "/genres/:genre", "/sitemap", "/terms", "/privacy", "/copyright",
+  "/contact", "/faq", "/about", "/history", "/watch/:id", "/tv/:id",
+  "/login", "/register", "/watchlist", "/downloads", "/settings",
+  "/notifications", "/admin",
+];
+
+const INTERNAL_DOMAINS = [
+  window.location.origin,
+  "https://moviereact-zzye.onrender.com",
+];
+
+function routeExists(pathname) {
+  return ROUTE_PATTERNS.some((pattern) => matchPath(pathname, pattern));
+}
 
 function relativeTime(iso) {
   const then = Date.parse(iso);
@@ -16,7 +33,8 @@ function relativeTime(iso) {
   return `${Math.floor(hours / 24)}d`;
 }
 
-function NotificationItem({ item }) {
+function NotificationItem({ item, markRead }) {
+  const navigate = useNavigate();
   const inner = (
     <>
       <div className="notif-title">{item.title}</div>
@@ -26,37 +44,54 @@ function NotificationItem({ item }) {
     </>
   );
 
-  if (item.link?.startsWith("/")) {
-    return (
-      <Link to={item.link} className="notif-item">
-        {inner}
-      </Link>
-    );
-  }
+  const handleTap = () => {
+    markRead();
+    const link = item.link;
+    if (!link) return;
 
-  if (/^https:\/\//.test(item.link || "")) {
-    return (
-      <a
-        href={item.link}
-        className="notif-item"
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={async (e) => {
-          if (!isApp) return;
-          e.preventDefault();
-          try {
-            await Browser.open({ url: item.link });
-          } catch {
-            window.open(item.link, "_blank", "noopener,noreferrer");
-          }
-        }}
-      >
-        {inner}
-      </a>
-    );
-  }
+    try {
+      const url = new URL(link);
+      const internal =
+        url.origin === window.location.origin ||
+        INTERNAL_DOMAINS.includes(url.origin);
+      if (internal) {
+        const path = url.pathname + url.search;
+        navigate(routeExists(path) ? path : "/", { replace: true });
+        return;
+      }
+      if (isApp) {
+        Browser.open({ url: link }).catch(() => {});
+        return;
+      }
+      window.open(link, "_blank", "noopener,noreferrer");
+      return;
+    } catch {
+      // not an absolute URL — treat as a relative path
+    }
 
-  return <div className="notif-item">{inner}</div>;
+    let target = link;
+    if (!target.startsWith("/")) target = "/" + target;
+    if (routeExists(target)) {
+      navigate(target, { replace: true });
+    } else {
+      console.warn("notif link has no route:", link);
+      navigate("/", { replace: true });
+    }
+  };
+
+  return (
+    <div
+      className="notif-item"
+      onClick={handleTap}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") handleTap();
+      }}
+    >
+      {inner}
+    </div>
+  );
 }
 
 export default function Notifications() {
@@ -90,7 +125,11 @@ export default function Notifications() {
         <div className="notif-empty">No notifications yet.</div>
       ) : (
         items.map((item) => (
-          <NotificationItem key={item._id || item.createdAt} item={item} />
+          <NotificationItem
+            key={item._id || item.createdAt}
+            item={item}
+            markRead={markAllSeen}
+          />
         ))
       )}
     </main>

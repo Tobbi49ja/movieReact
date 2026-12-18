@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 public class HttpUtil {
 
-    private static final int SEGMENT_DEADLINE_MS = 40000;
+    private static final int SEGMENT_DEADLINE_MS = 80000;
     private static final Set<HttpURLConnection> ACTIVE_CONNECTIONS =
             Collections.newSetFromMap(new ConcurrentHashMap<HttpURLConnection, Boolean>());
     private static final ScheduledExecutorService DEADLINE_EXECUTOR =
@@ -178,7 +178,7 @@ public class HttpUtil {
                     connection.setInstanceFollowRedirects(false);
                     connection.setConnectTimeout(10000);
                     long remaining = Math.max(1, deadline - System.currentTimeMillis());
-                    connection.setReadTimeout((int) Math.min(15000, remaining));
+                    connection.setReadTimeout((int) Math.min(30000, remaining));
                     connection.setRequestMethod("GET");
 
                     for (Map.Entry<String, String> header : headers.entrySet()) {
