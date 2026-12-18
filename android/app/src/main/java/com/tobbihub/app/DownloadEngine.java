@@ -1136,7 +1136,7 @@ public class DownloadEngine {
                     wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DownloadEngine::Finalize");
                     wakeLock.acquire();
                 }
-                Finalizer.run(folder, manifest, manifest.segTotal, manifest.audioSegTotal, listener);
+                Finalizer.run(folder, manifest, manifest.segTotal, manifest.audioSegTotal, listener, context);
             } catch (Exception e) {
                 String message = e.getMessage() != null ? e.getMessage() : "Finalize failed";
                 String code = message.startsWith("Incomplete") ? "INCOMPLETE" : "MUX_FAILED";

@@ -256,7 +256,12 @@ public class Finalizer {
         m.errorCode = null;
         m.error = null;
         m.save(dir);
-        deleteIntermediates(dir, null, tsFile);
+        // TEMP-DEBUG: keep joined movie.ts; rename to movie_raw.ts instead of deleting it
+        File rawTs = new File(dir, "movie_raw.ts");
+        if (tsFile.exists() && !tsFile.renameTo(rawTs)) {
+            tsFile.delete();
+        }
+        deleteIntermediates(dir, null);
         return;
     }
 
@@ -743,6 +748,14 @@ public class Finalizer {
         long audioSamples = 0;
         long videoLastPts = -1;
         long audioLastPts = -1;
+        long videoFirstPts = -1;
+        long audioFirstPts = -1;
+        long videoPrevPts = -1;
+        long audioPrevPts = -1;
+        int videoBackwardsCount = 0;
+        int audioBackwardsCount = 0;
+        long videoMaxGapUs = 0;
+        long audioMaxGapUs = 0;
 
         while (true) {
             int sampleSize = extractor.readSampleData(buffer, 0);
@@ -760,6 +773,19 @@ public class Finalizer {
                 muxer.writeSampleData(muxerVideoTrack, buffer, bufferInfo);
                 videoSamples++;
                 videoLastPts = pts;
+                if (videoFirstPts < 0) {
+                    videoFirstPts = pts;
+                    videoPrevPts = pts;
+                } else {
+                    if (pts < videoPrevPts) {
+                        videoBackwardsCount++;
+                    }
+                    long gap = pts - videoPrevPts;
+                    if (gap > videoMaxGapUs) {
+                        videoMaxGapUs = gap;
+                    }
+                    videoPrevPts = pts;
+                }
             } else if (trackIndex == audioTrack && muxerAudioTrack >= 0) {
                 bufferInfo.presentationTimeUs = pts;
                 bufferInfo.flags = flags;
@@ -768,6 +794,19 @@ public class Finalizer {
                 muxer.writeSampleData(muxerAudioTrack, buffer, bufferInfo);
                 audioSamples++;
                 audioLastPts = pts;
+                if (audioFirstPts < 0) {
+                    audioFirstPts = pts;
+                    audioPrevPts = pts;
+                } else {
+                    if (pts < audioPrevPts) {
+                        audioBackwardsCount++;
+                    }
+                    long gap = pts - audioPrevPts;
+                    if (gap > audioMaxGapUs) {
+                        audioMaxGapUs = gap;
+                    }
+                    audioPrevPts = pts;
+                }
             }
 
             extractor.advance();
@@ -781,6 +820,9 @@ public class Finalizer {
         long outSize = output.exists() ? output.length() : 0;
         String msg = "REMUX tracks=" + trackCount + " mimes=" + trackMimes
                 + " video_samples=" + videoSamples + " audio_samples=" + audioSamples
+                + " video_first_pts_us=" + videoFirstPts + " audio_first_pts_us=" + audioFirstPts
+                + " video_backwards=" + videoBackwardsCount + " audio_backwards=" + audioBackwardsCount
+                + " video_max_gap_us=" + videoMaxGapUs + " audio_max_gap_us=" + audioMaxGapUs
                 + " video_last_pts_us=" + videoLastPts + " audio_last_pts_us=" + audioLastPts
                 + " out_size=" + outSize;
         if (ctx != null) {
