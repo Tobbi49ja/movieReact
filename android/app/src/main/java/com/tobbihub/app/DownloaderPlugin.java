@@ -2,14 +2,18 @@ package com.tobbihub.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.StatFs;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
@@ -34,12 +38,15 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "Downloader")
 public class DownloaderPlugin extends Plugin {
@@ -107,6 +114,7 @@ public class DownloaderPlugin extends Plugin {
     protected void handleOnDestroy() {
         super.handleOnDestroy();
         DownloadService.sink = null;
+        exportExecutor.shutdownNow();
     }
 
     @PluginMethod
@@ -277,6 +285,230 @@ public class DownloaderPlugin extends Plugin {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(intent);
         call.resolve();
+    }
+
+    // -----------------------------
+    // Export
+    // -----------------------------
+
+    private final ExecutorService exportExecutor = Executors.newSingleThreadExecutor();
+
+    @PluginMethod
+    public void exportFile(PluginCall call) {
+        String path = call.getString("path");
+        String title = call.getString("title");
+
+        if (path == null || path.isEmpty()) {
+            call.reject("INVALID");
+            return;
+        }
+
+        File sourceFile;
+        try {
+            sourceFile = new File(path).getCanonicalFile();
+        } catch (IOException e) {
+            call.reject("NOT_FOUND");
+            return;
+        }
+
+        if (!sourceFile.exists()) {
+            call.reject("NOT_FOUND");
+            return;
+        }
+
+        // Verify file is inside app's Movies/downloads folder
+        File downloadsRoot = DownloadEngine.getDownloadsRoot(getContext());
+        String downloadsRootPath;
+        try {
+            downloadsRootPath = downloadsRoot.getCanonicalPath();
+        } catch (IOException e) {
+            call.reject("NOT_FOUND");
+            return;
+        }
+
+        if (!sourceFile.getAbsolutePath().startsWith(downloadsRootPath)) {
+            call.reject("INVALID");
+            return;
+        }
+
+        if (title == null || title.trim().isEmpty()) {
+            title = sourceFile.getName();
+            int dot = title.lastIndexOf('.');
+            if (dot > 0) title = title.substring(0, dot);
+        }
+
+        final String finalTitle = title.trim();
+        final File finalSourceFile = sourceFile;
+
+        call.setKeepAlive(true);
+
+        exportExecutor.execute(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    exportViaMediaStore(call, finalSourceFile, finalTitle);
+                } else {
+                    exportViaLegacy(call, finalSourceFile, finalTitle);
+                }
+            } catch (Exception e) {
+                DownloadLog.log(getContext(), "EXPORT FAIL " + e);
+                call.reject("EXPORT_FAILED");
+            }
+        });
+    }
+
+    private void exportViaMediaStore(PluginCall call, File sourceFile, String title) throws Exception {
+        ContentResolver resolver = getContext().getContentResolver();
+        String extension = getExtension(sourceFile);
+        String mimeType = getMimeType(extension);
+        String displayName = sanitizeFileName(title) + extension;
+
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Video.Media.DISPLAY_NAME, displayName);
+        values.put(MediaStore.Video.Media.MIME_TYPE, mimeType);
+        values.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Tobbihub");
+        values.put(MediaStore.Video.Media.IS_PENDING, 1);
+
+        Uri collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        Uri uri = resolver.insert(collection, values);
+
+        if (uri == null) {
+            throw new IOException("Failed to create MediaStore entry");
+        }
+
+        try (OutputStream out = resolver.openOutputStream(uri)) {
+            if (out == null) {
+                throw new IOException("Failed to open output stream");
+            }
+            copyWithProgress(sourceFile, out, call);
+        } catch (Exception e) {
+            // Clean up the pending row
+            resolver.delete(uri, null, null);
+            throw e;
+        }
+
+        // Mark as complete
+        values.clear();
+        values.put(MediaStore.Video.Media.IS_PENDING, 0);
+        resolver.update(uri, values, null, null);
+
+        JSObject result = new JSObject();
+        result.put("path", uri.toString());
+        call.resolve(result);
+    }
+
+    private void exportViaLegacy(PluginCall call, File sourceFile, String title) throws Exception {
+        // Check WRITE_EXTERNAL_STORAGE permission for API 24-28
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    != PackageManager.PERMISSION_GRANTED) {
+                DownloadLog.log(getContext(), "EXPORT FAIL PERMISSION");
+                call.reject("PERMISSION");
+                return;
+            }
+        }
+
+        File moviesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES);
+        File tobbihubDir = new File(moviesDir, "Tobbihub");
+        if (!tobbihubDir.exists() && !tobbihubDir.mkdirs()) {
+            throw new IOException("Failed to create Tobbihub directory");
+        }
+
+        String extension = getExtension(sourceFile);
+        String baseName = sanitizeFileName(title);
+        String displayName = baseName + extension;
+        File targetFile = new File(tobbihubDir, displayName);
+
+        // Handle duplicate names
+        int suffix = 1;
+        while (targetFile.exists()) {
+            displayName = baseName + " (" + suffix + ")" + extension;
+            targetFile = new File(tobbihubDir, displayName);
+            suffix++;
+        }
+
+        copyWithProgress(sourceFile, new FileOutputStream(targetFile), call);
+
+        // Scan file so it appears in gallery
+        MediaScannerConnection.scanFile(getContext(),
+                new String[]{targetFile.getAbsolutePath()},
+                new String[]{getMimeType(extension)},
+                null);
+
+        JSObject result = new JSObject();
+        result.put("path", targetFile.getAbsolutePath());
+        call.resolve(result);
+    }
+
+    private void copyWithProgress(File source, OutputStream out, PluginCall call) throws IOException {
+        long total = source.length();
+        long copied = 0;
+        byte[] buffer = new byte[1024 * 1024]; // 1MB buffer
+        long lastProgressTime = 0;
+
+        try (InputStream in = new java.io.FileInputStream(source)) {
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                copied += read;
+
+                long now = System.currentTimeMillis();
+                if (now - lastProgressTime >= 500) {
+                    int percent = total > 0 ? (int) ((copied * 100) / total) : 0;
+                    JSObject progress = new JSObject();
+                    progress.put("percent", percent);
+                    notifyListeners("exportProgress", progress);
+                    lastProgressTime = now;
+                }
+            }
+        } finally {
+            out.flush();
+            out.close();
+        }
+
+        // Final progress
+        JSObject progress = new JSObject();
+        progress.put("percent", 100);
+        notifyListeners("exportProgress", progress);
+    }
+
+    private String getExtension(File file) {
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            return name.substring(dot).toLowerCase(Locale.US);
+        }
+        return ".mp4";
+    }
+
+    private String getMimeType(String extension) {
+        if (extension == null) return "video/mp4";
+        switch (extension.toLowerCase(Locale.US)) {
+            case ".ts":
+                return "video/mp2t";
+            case ".mp4":
+            case ".m4v":
+            case ".mov":
+                return "video/mp4";
+            case ".mkv":
+                return "video/x-matroska";
+            case ".webm":
+                return "video/webm";
+            case ".avi":
+                return "video/x-msvideo";
+            default:
+                return "video/mp4";
+        }
+    }
+
+    private String sanitizeFileName(String name) {
+        if (name == null) return "video";
+        String sanitized = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        if (sanitized.isEmpty()) return "video";
+        // Limit length to avoid filesystem issues
+        if (sanitized.length() > 200) {
+            sanitized = sanitized.substring(0, 200);
+        }
+        return sanitized;
     }
 
     // -----------------------------

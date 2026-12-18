@@ -1,5 +1,5 @@
-import { FiDownload, FiInbox, FiPause, FiPlay, FiTrash2 } from "react-icons/fi";
-import { useState } from "react";
+import { FiDownload, FiInbox, FiPause, FiPlay, FiTrash2, FiChevronDown } from "react-icons/fi";
+import { useState, useMemo } from "react";
 import SEOHelmet from "../components/seo/SEOHelmet";
 import useDownloads from "../hooks/useDownloads";
 import { pause, resume, play, exportFile, onExportProgress } from "../lib/downloader";
@@ -63,10 +63,29 @@ function friendlyError(code, fallback) {
   return FRIENDLY[code] || fallback || "Download failed.";
 }
 
+function getShowKey(download) {
+  return download.tmdbId ? `tmdb:${download.tmdbId}` : `title:${download.title || "Unknown"}`;
+}
+
+function getShowTitle(download) {
+  return download.title || "Unknown Show";
+}
+
+function getSeasonNumber(download) {
+  const s = Number(download.season);
+  return Number.isFinite(s) && s > 0 ? s : null;
+}
+
+function getEpisodeNumber(download) {
+  const e = Number(download.episode);
+  return Number.isFinite(e) && e > 0 ? e : null;
+}
+
 export default function DownloadsPage() {
   const downloads = useDownloads();
   const [toast, setToast] = useState("");
   const [exportBusy, setExportBusy] = useState({});
+  const [collapsed, setCollapsed] = useState({});
 
   const handlePlay = async (download) => {
     try {
@@ -148,6 +167,175 @@ export default function DownloadsPage() {
     }
   };
 
+  const toggleCollapse = (key) => {
+    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const grouped = useMemo(() => {
+    const movies = [];
+    const tvByShow = new Map();
+    const other = [];
+
+    for (const d of downloads) {
+      const season = getSeasonNumber(d);
+      const episode = getEpisodeNumber(d);
+      const hasSeasonEpisode = season !== null && episode !== null;
+
+      if (!hasSeasonEpisode) {
+        if (d.type === "movie" || (!d.type && !season && !episode)) {
+          movies.push(d);
+        } else {
+          other.push(d);
+        }
+      } else {
+        const showKey = getShowKey(d);
+        if (!tvByShow.has(showKey)) {
+          tvByShow.set(showKey, { title: getShowTitle(d), seasons: new Map() });
+        }
+        const show = tvByShow.get(showKey);
+        if (!show.seasons.has(season)) {
+          show.seasons.set(season, []);
+        }
+        show.seasons.get(season).push(d);
+      }
+    }
+
+    for (const show of tvByShow.values()) {
+      for (const eps of show.seasons.values()) {
+        eps.sort((a, b) => getEpisodeNumber(a) - getEpisodeNumber(b));
+      }
+    }
+
+    const sortedShows = Array.from(tvByShow.entries()).sort((a, b) =>
+      a[1].title.localeCompare(b[1].title)
+    ).map(([key, show]) => ({
+      key,
+      title: show.title,
+      seasons: Array.from(show.seasons.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([seasonNum, episodes]) => ({ seasonNum, episodes }))
+    }));
+
+    movies.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    other.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+
+    return { movies, shows: sortedShows, other };
+  }, [downloads]);
+
+  const renderCard = (download) => {
+    const progress = Math.min(Math.max(Number(download.progress) || 0, 0), 100);
+    const canPause = ["queued", "downloading"].includes(download.status);
+    const isDownloading = download.status === "downloading";
+    const isPaused = download.status === "paused";
+    const isActive = isDownloading || isPaused;
+    const speed = formatSpeed(download.speedBps);
+    const seasonNum = getSeasonNumber(download);
+    const episodeNum = getEpisodeNumber(download);
+    const showEpisodeBadge = seasonNum !== null && episodeNum !== null;
+
+    return (
+      <article key={download.id} className={`downloads-card ${download.status}`}>
+        <div className="downloads-card-poster" onClick={() => download.status === "done" && handlePlay(download)} style={{ cursor: download.status === "done" ? "pointer" : undefined }}>
+          {download.poster ? (
+            <img src={download.poster} alt={download.title || "Download poster"} />
+          ) : (
+            <div className="downloads-poster-fallback">
+              <span>{download.title?.slice(0, 2).toUpperCase() || "DL"}</span>
+            </div>
+          )}
+          {showEpisodeBadge && (
+            <div className="downloads-card-episode-badge">Season {seasonNum} · Episode {episodeNum}</div>
+          )}
+          <div className="downloads-card-overlay">
+            {isActive && (
+              <button
+                type="button"
+                className="downloads-overlay-btn"
+                onClick={(e) => { e.stopPropagation(); handleTogglePause(download); }}
+                aria-label={canPause ? "Pause download" : "Resume download"}
+              >
+                {canPause ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+              </button>
+            )}
+            {download.status === "done" && (
+              <button type="button" className="downloads-overlay-btn play" onClick={(e) => { e.stopPropagation(); handlePlay(download); }} aria-label="Play download">
+                <FiPlay aria-hidden="true" />
+              </button>
+            )}
+            {download.status === "done" && (
+              <button type="button" className="downloads-overlay-btn" onClick={(e) => { e.stopPropagation(); handleExport(download); }} aria-label="Export download">
+                {exportBusy[download.id] !== undefined ? `${exportBusy[download.id]}%` : <FiDownload aria-hidden="true" />}
+              </button>
+            )}
+            <button
+              type="button"
+              className="downloads-overlay-btn delete"
+              onClick={(e) => { e.stopPropagation(); handleDelete(download.id); }}
+              aria-label="Delete download"
+            >
+              <FiTrash2 aria-hidden="true" />
+            </button>
+          </div>
+          {isActive && (
+            <div className="downloads-card-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+              <div className="downloads-card-progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+        </div>
+
+        <div className="downloads-card-info">
+          <h3 className="downloads-card-title">{download.title || "Untitled download"}</h3>
+          <div className="downloads-card-meta">
+            <span className="downloads-card-quality">
+              {download.quality || "1080p"}
+              {download.status === "failed" ? " • Failed" : ` • ${formatBytes(resolveSizeBytes(download))}`}
+            </span>
+            <span className={`downloads-card-status ${download.status}`}>
+              {formatStatus(download.status)}
+            </span>
+          </div>
+          {isActive && (
+            <div className="downloads-card-speed">
+              {speed && <span>{speed}</span>}
+              <span>{progress}%</span>
+            </div>
+          )}
+          {download.status === "failed" && (
+            <div className="downloads-card-error">
+              {friendlyError(download.errorCode, download.error || download.message)}
+              {download.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(download.errorCode) && (
+                <button
+                  type="button"
+                  className="downloads-retry-btn"
+                  onClick={async () => {
+                    try {
+                      await handleRetryExpired(download);
+                      return;
+                    } catch {
+                      // fall through to plain resume below
+                    }
+                    try {
+                      await resume(download.id);
+                    } catch (e) {
+                      if (e?.code === "WIFI_ONLY") {
+                        alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
+                        return;
+                      }
+                      setToast((e && (e.message || e.code)) || "Retry failed.");
+                      setTimeout(() => setToast(""), 4000);
+                    }
+                  }}
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </article>
+    );
+  };
+
   return (
     <main id="main-content" className="downloads-page">
       <SEOHelmet title="Downloads - Tobbihub" description="Manage your queued and completed downloads on Tobbihub." />
@@ -170,114 +358,155 @@ export default function DownloadsPage() {
             <p>Start a download from a movie or show, and it will show up here with progress and status.</p>
           </div>
         ) : (
-          <div className="downloads-grid">
-            {downloads.map((download) => {
-              const progress = Math.min(Math.max(Number(download.progress) || 0, 0), 100);
-              const canPause = ["queued", "downloading"].includes(download.status);
-              const isDownloading = download.status === "downloading";
-              const isPaused = download.status === "paused";
-              const isActive = isDownloading || isPaused;
-              const speed = formatSpeed(download.speedBps);
+          <div className="downloads-list">
+            {grouped.movies.length > 0 && (
+              <section className="downloads-section">
+                <h2 className="downloads-section-title">Movies</h2>
+                <div className="downloads-grid">
+                  {grouped.movies.map(renderCard)}
+                </div>
+              </section>
+            )}
 
-              return (
-                <article key={download.id} className={`downloads-card ${download.status}`}>
-                  <div className="downloads-card-poster" onClick={() => download.status === "done" && handlePlay(download)} style={{ cursor: download.status === "done" ? "pointer" : undefined }}>
-                    {download.poster ? (
-                      <img src={download.poster} alt={download.title || "Download poster"} />
-                    ) : (
-                      <div className="downloads-poster-fallback">
-                        <span>{download.title?.slice(0, 2).toUpperCase() || "DL"}</span>
-                      </div>
-                    )}
-                    <div className="downloads-card-overlay">
-                      {isActive && (
+            {grouped.shows.length > 0 && (
+              <section className="downloads-section">
+                <h2 className="downloads-section-title">TV Shows</h2>
+                {grouped.shows.map((show) =>
+                  show.seasons.map((season) => {
+                    const collapseKey = `${show.key}:${season.seasonNum}`;
+                    const isCollapsed = collapsed[collapseKey] === true;
+                    return (
+                      <div key={collapseKey} className="downloads-season-group">
                         <button
                           type="button"
-                          className="downloads-overlay-btn"
-                          onClick={(e) => { e.stopPropagation(); handleTogglePause(download); }}
-                          aria-label={canPause ? "Pause download" : "Resume download"}
+                          className="downloads-season-header"
+                          onClick={() => toggleCollapse(collapseKey)}
+                          aria-expanded={!isCollapsed}
                         >
-                          {canPause ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+                          <span className="downloads-season-title">
+                            {show.title} · Season {season.seasonNum}
+                          </span>
+                          <span className="downloads-season-count">{season.episodes.length} episode{season.episodes.length === 1 ? "" : "s"}</span>
+                          <FiChevronDown className={`downloads-season-chevron ${isCollapsed ? "collapsed" : ""}`} aria-hidden="true" />
                         </button>
-                      )}
-                      {download.status === "done" && (
-                        <button type="button" className="downloads-overlay-btn play" onClick={(e) => { e.stopPropagation(); handlePlay(download); }} aria-label="Play download">
-                          <FiPlay aria-hidden="true" />
-                        </button>
-                      )}
-                      {download.status === "done" && (
-                        <button type="button" className="downloads-overlay-btn" onClick={(e) => { e.stopPropagation(); handleExport(download); }} aria-label="Export download">
-                          {exportBusy[download.id] !== undefined ? `${exportBusy[download.id]}%` : <FiDownload aria-hidden="true" />}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="downloads-overlay-btn delete"
-                        onClick={(e) => { e.stopPropagation(); handleDelete(download.id); }}
-                        aria-label="Delete download"
-                      >
-                        <FiTrash2 aria-hidden="true" />
-                      </button>
-                    </div>
-                    {isActive && (
-                      <div className="downloads-card-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="downloads-card-progress-fill" style={{ width: `${progress}%` }} />
-                      </div>
-                    )}
-                  </div>
+                        {!isCollapsed && (
+                          <div className="downloads-grid downloads-season-grid">
+                            {season.episodes.map((ep) => (
+                              <article key={ep.id} className={`downloads-card ${ep.status}`}>
+                                <div className="downloads-card-poster" onClick={() => ep.status === "done" && handlePlay(ep)} style={{ cursor: ep.status === "done" ? "pointer" : undefined }}>
+                                  {ep.poster ? (
+                                    <img src={ep.poster} alt={ep.title || "Download poster"} />
+                                  ) : (
+                                    <div className="downloads-poster-fallback">
+                                      <span>{ep.title?.slice(0, 2).toUpperCase() || "DL"}</span>
+                                    </div>
+                                  )}
+                                  <div className="downloads-card-episode-badge">Season {season.seasonNum} · Episode {getEpisodeNumber(ep)}</div>
+                                  <div className="downloads-card-overlay">
+                                    {["queued", "downloading"].includes(ep.status) && (
+                                      <button
+                                        type="button"
+                                        className="downloads-overlay-btn"
+                                        onClick={(e) => { e.stopPropagation(); handleTogglePause(ep); }}
+                                        aria-label={["queued", "downloading"].includes(ep.status) ? "Pause download" : "Resume download"}
+                                      >
+                                        {["queued", "downloading"].includes(ep.status) ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+                                      </button>
+                                    )}
+                                    {ep.status === "done" && (
+                                      <button type="button" className="downloads-overlay-btn play" onClick={(e) => { e.stopPropagation(); handlePlay(ep); }} aria-label="Play download">
+                                        <FiPlay aria-hidden="true" />
+                                      </button>
+                                    )}
+                                    {ep.status === "done" && (
+                                      <button type="button" className="downloads-overlay-btn" onClick={(e) => { e.stopPropagation(); handleExport(ep); }} aria-label="Export download">
+                                        {exportBusy[ep.id] !== undefined ? `${exportBusy[ep.id]}%` : <FiDownload aria-hidden="true" />}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="downloads-overlay-btn delete"
+                                      onClick={(e) => { e.stopPropagation(); handleDelete(ep.id); }}
+                                      aria-label="Delete download"
+                                    >
+                                      <FiTrash2 aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                  {["queued", "downloading", "paused"].includes(ep.status) && (
+                                    <div className="downloads-card-progress" role="progressbar" aria-valuenow={Math.min(Math.max(Number(ep.progress) || 0, 0), 100)} aria-valuemin={0} aria-valuemax={100}>
+                                      <div className="downloads-card-progress-fill" style={{ width: `${Math.min(Math.max(Number(ep.progress) || 0, 0), 100)}%` }} />
+                                    </div>
+                                  )}
+                                </div>
 
-                  <div className="downloads-card-info">
-                    <h3 className="downloads-card-title">{download.title || "Untitled download"}</h3>
-                    <div className="downloads-card-meta">
-                      <span className="downloads-card-quality">
-                        {download.quality || "1080p"}
-                        {download.status === "failed" ? " • Failed" : ` • ${formatBytes(resolveSizeBytes(download))}`}
-                      </span>
-                      <span className={`downloads-card-status ${download.status}`}>
-                        {formatStatus(download.status)}
-                      </span>
-                    </div>
-                    {isActive && (
-                      <div className="downloads-card-speed">
-                        {speed && <span>{speed}</span>}
-                        <span>{progress}%</span>
-                      </div>
-                    )}
-                    {download.status === "failed" && (
-                      <div className="downloads-card-error">
-                        {friendlyError(download.errorCode, download.error || download.message)}
-                        {download.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(download.errorCode) && (
-                          <button
-                            type="button"
-                            className="downloads-retry-btn"
-                            onClick={async () => {
-                              try {
-                                await handleRetryExpired(download);
-                                return;
-                              } catch {
-                                // fall through to plain resume below
-                              }
-                              try {
-                                await resume(download.id);
-                              } catch (e) {
-                                if (e?.code === "WIFI_ONLY") {
-                                  alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
-                                  return;
-                                }
-                                setToast((e && (e.message || e.code)) || "Retry failed.");
-                                setTimeout(() => setToast(""), 4000);
-                              }
-                            }}
-                          >
-                            Retry
-                          </button>
+                                <div className="downloads-card-info">
+                                  <h3 className="downloads-card-title">{ep.title || "Untitled download"}</h3>
+                                  <div className="downloads-card-meta">
+                                    <span className="downloads-card-quality">
+                                      {ep.quality || "1080p"}
+                                      {ep.status === "failed" ? " • Failed" : ` • ${formatBytes(resolveSizeBytes(ep))}`}
+                                    </span>
+                                    <span className={`downloads-card-status ${ep.status}`}>
+                                      {formatStatus(ep.status)}
+                                    </span>
+                                  </div>
+                                  {["queued", "downloading", "paused"].includes(ep.status) && (
+                                    <div className="downloads-card-speed">
+                                      {formatSpeed(ep.speedBps) && <span>{formatSpeed(ep.speedBps)}</span>}
+                                      <span>{Math.min(Math.max(Number(ep.progress) || 0, 0), 100)}%</span>
+                                    </div>
+                                  )}
+                                  {ep.status === "failed" && (
+                                    <div className="downloads-card-error">
+                                      {friendlyError(ep.errorCode, ep.error || ep.message)}
+                                      {ep.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(ep.errorCode) && (
+                                        <button
+                                          type="button"
+                                          className="downloads-retry-btn"
+                                          onClick={async () => {
+                                            try {
+                                              await handleRetryExpired(ep);
+                                              return;
+                                            } catch {
+                                              // fall through to plain resume below
+                                            }
+                                            try {
+                                              await resume(ep.id);
+                                            } catch (e) {
+                                              if (e?.code === "WIFI_ONLY") {
+                                                alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
+                                                return;
+                                              }
+                                              setToast((e && (e.message || e.code)) || "Retry failed.");
+                                              setTimeout(() => setToast(""), 4000);
+                                            }
+                                          }}
+                                        >
+                                          Retry
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </article>
+                            ))}
+                          </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                    );
+                  })
+                )}
+              </section>
+            )}
+
+            {grouped.other.length > 0 && (
+              <section className="downloads-section">
+                <h2 className="downloads-section-title">Other</h2>
+                <div className="downloads-grid">
+                  {grouped.other.map(renderCard)}
+                </div>
+              </section>
+            )}
           </div>
         )}
       </div>

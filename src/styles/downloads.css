@@ -131,10 +131,108 @@ body:has(.downloads-page) footer {
   color: var(--downloads-muted);
 }
 
+.downloads-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.downloads-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.downloads-section-title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--downloads-muted);
+}
+
 .downloads-grid {
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 768px) {
+  .downloads-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1200px) {
+  .downloads-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.downloads-season-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.downloads-season-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0;
+  border: none;
+  background: transparent;
+  color: var(--downloads-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.downloads-season-header:hover {
+  color: var(--downloads-blue);
+}
+
+.downloads-season-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.downloads-season-count {
+  color: var(--downloads-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.downloads-season-chevron {
+  transition: transform 0.2s ease;
+  color: var(--downloads-muted);
+}
+
+.downloads-season-chevron.collapsed {
+  transform: rotate(-90deg);
+}
+
+.downloads-season-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 768px) {
+  .downloads-season-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1200px) {
+  .downloads-season-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 .downloads-card {
@@ -179,6 +277,23 @@ body:has(.downloads-page) footer {
   background: linear-gradient(135deg, #202a35, #0d1017);
 }
 
+.downloads-card-episode-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--downloads-text);
+  white-space: nowrap;
+}
+
 .downloads-card-overlay {
   position: absolute;
   inset: 0;
@@ -186,12 +301,8 @@ body:has(.downloads-page) footer {
   flex-direction: column;
   justify-content: space-between;
   padding: 8px;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.downloads-card:hover .downloads-card-overlay {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .downloads-overlay-btn {
@@ -207,7 +318,6 @@ body:has(.downloads-page) footer {
   color: var(--downloads-text);
   cursor: pointer;
   transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-  margin-left: auto;
 }
 
 .downloads-overlay-btn:hover:not(:disabled) {
@@ -268,17 +378,6 @@ body:has(.downloads-page) footer {
   pointer-events: none;
   max-width: calc(100vw - 2rem);
   text-align: center;
-}
-
-@media (hover: none) {
-  .downloads-card-overlay {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .downloads-overlay-btn {
-    opacity: 1;
-    pointer-events: auto;
-  }
 }
 
 .downloads-card-progress {
@@ -407,18 +506,6 @@ body:has(.downloads-page) footer {
   background: rgba(229, 9, 20, 0.2);
 }
 
-@media (min-width: 640px) {
-  .downloads-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (min-width: 1024px) {
-  .downloads-grid {
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  }
-}
-
 @media (max-width: 479px) {
   .downloads-header {
     align-items: flex-start;
@@ -429,7 +516,8 @@ body:has(.downloads-page) footer {
     font-size: 0.68rem;
   }
 
-  .downloads-grid {
+  .downloads-grid,
+  .downloads-season-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 8px;
   }
@@ -444,5 +532,10 @@ body:has(.downloads-page) footer {
 
   .downloads-card-meta {
     font-size: 0.65rem;
+  }
+
+  .downloads-card-episode-badge {
+    font-size: 0.55rem;
+    padding: 0.15rem 0.4rem;
   }
 }
