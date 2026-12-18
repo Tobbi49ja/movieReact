@@ -1,5 +1,6 @@
 package com.tobbihub.app;
 
+import android.content.Context;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
@@ -24,6 +25,10 @@ public class Finalizer {
     private static final int BUFFER_SIZE = 1024 * 1024;
 
     public static void run(File dir, DownloadManifest m, int segTotal, int audioSegTotal, DownloadEngine.Listener l) throws Exception {
+        run(dir, m, segTotal, audioSegTotal, l, null);
+    }
+
+    public static void run(File dir, DownloadManifest m, int segTotal, int audioSegTotal, DownloadEngine.Listener l, Context ctx) throws Exception {
         String sniffed = sniffContainer(dir);
         if (sniffed != null) {
             m.container = sniffed;
@@ -41,7 +46,7 @@ public class Finalizer {
         if ("fmp4".equals(m.container) && m.hasAudio) {
             handleFmp4WithAudio(dir, m, l);
         } else if ("ts".equals(m.container)) {
-            handleTsContainer(dir, m, l);
+            handleTsContainer(dir, m, l, ctx);
         } else if ("fmp4".equals(m.container) && !m.hasAudio) {
             handleFmp4VideoOnly(dir, m, l);
         } else {
@@ -176,7 +181,7 @@ public class Finalizer {
         logOutput(outFile);
     }
 
-    private static void handleTsContainer(File dir, DownloadManifest m, DownloadEngine.Listener l) throws Exception {
+    private static void handleTsContainer(File dir, DownloadManifest m, DownloadEngine.Listener l, Context ctx) throws Exception {
         List<File> segFiles = collectSegments(dir);
         if (segFiles.isEmpty()) {
             throw new IllegalStateException("No TS segments found");
@@ -208,8 +213,22 @@ public class Finalizer {
         boolean remuxed = false;
         if (tsLen <= REMUX_MAX) {
             try {
-                remuxTsToMp4(tsFile, outFile);
-                remuxed = outFile.exists() && outFile.length() > 0;
+                remuxTsToMp4(tsFile, outFile, ctx);
+                if (outFile.exists() && outFile.length() > 0) {
+                    long outLen = outFile.length();
+                    if (outLen * 2 < tsLen) {
+                        outFile.delete();
+                        String mismatch = "REMUX size mismatch out=" + outLen + " in=" + tsLen;
+                        if (ctx != null) {
+                            DownloadLog.log(ctx, mismatch);
+                        } else {
+                            Log.d("Downloader", mismatch);
+                        }
+                        remuxed = false;
+                    } else {
+                        remuxed = true;
+                    }
+                }
             } catch (Exception e) {
                 Log.d("Downloader", "TS remux failed, keeping TS: " + e.getMessage());
             }
@@ -679,7 +698,7 @@ public class Finalizer {
         return -1;
     }
 
-    private static void remuxTsToMp4(File tsFile, File output) throws Exception {
+    private static void remuxTsToMp4(File tsFile, File output, Context ctx) throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         extractor.setDataSource(tsFile.getAbsolutePath());
 
@@ -702,8 +721,28 @@ public class Finalizer {
         int muxerAudioTrack = audioFormat != null ? muxer.addTrack(audioFormat) : -1;
         muxer.start();
 
+        StringBuilder trackMimes = new StringBuilder();
+        int trackCount = 0;
+        if (videoFormat != null) {
+            if (trackCount++ > 0) {
+                trackMimes.append(",");
+            }
+            trackMimes.append(videoFormat.getString(MediaFormat.KEY_MIME));
+        }
+        if (audioFormat != null) {
+            if (trackCount++ > 0) {
+                trackMimes.append(",");
+            }
+            trackMimes.append(audioFormat.getString(MediaFormat.KEY_MIME));
+        }
+
         ByteBuffer buffer = ByteBuffer.allocate(BUFFER_SIZE);
         MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+
+        long videoSamples = 0;
+        long audioSamples = 0;
+        long videoLastPts = -1;
+        long audioLastPts = -1;
 
         while (true) {
             int sampleSize = extractor.readSampleData(buffer, 0);
@@ -719,12 +758,16 @@ public class Finalizer {
                 bufferInfo.size = sampleSize;
                 bufferInfo.offset = 0;
                 muxer.writeSampleData(muxerVideoTrack, buffer, bufferInfo);
+                videoSamples++;
+                videoLastPts = pts;
             } else if (trackIndex == audioTrack && muxerAudioTrack >= 0) {
                 bufferInfo.presentationTimeUs = pts;
                 bufferInfo.flags = flags;
                 bufferInfo.size = sampleSize;
                 bufferInfo.offset = 0;
                 muxer.writeSampleData(muxerAudioTrack, buffer, bufferInfo);
+                audioSamples++;
+                audioLastPts = pts;
             }
 
             extractor.advance();
@@ -734,6 +777,17 @@ public class Finalizer {
         muxer.stop();
         muxer.release();
         extractor.release();
+
+        long outSize = output.exists() ? output.length() : 0;
+        String msg = "REMUX tracks=" + trackCount + " mimes=" + trackMimes
+                + " video_samples=" + videoSamples + " audio_samples=" + audioSamples
+                + " video_last_pts_us=" + videoLastPts + " audio_last_pts_us=" + audioLastPts
+                + " out_size=" + outSize;
+        if (ctx != null) {
+            DownloadLog.log(ctx, msg);
+        } else {
+            Log.d("Downloader", msg);
+        }
     }
 
     private static void deleteIntermediates(File videoDir, File audioDir, File... intermediates) {
