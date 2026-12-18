@@ -902,6 +902,14 @@ public class DownloadEngine {
 
         private List<String> parsedSegmentUrls;
 
+        private void sleepUnlessStopped(long ms) {
+            long end = System.currentTimeMillis() + ms;
+            while (System.currentTimeMillis() < end) {
+                if (paused.get() || cancelled.get() || aborted.get()) return;
+                try { Thread.sleep(200); } catch (InterruptedException ignored) {}
+            }
+        }
+
         private int downloadWithRetries(String url, Map<String, String> headers, File dest, int segIndex) {
             String host = hostOnly(url);
             for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -974,7 +982,7 @@ public class DownloadEngine {
                         }
                     }
                     if (attempt < MAX_RETRIES) {
-                        Thread.sleep(RETRY_DELAYS_MS[attempt]);
+                        sleepUnlessStopped(RETRY_DELAYS_MS[attempt]);
                     }
                 } catch (HttpUtil.PausedException e) {
                     dest.delete();
@@ -984,22 +992,22 @@ public class DownloadEngine {
                     }
                 } catch (IOException e) {
                     lastIoExClass = e.getClass().getSimpleName();
-                    dest.delete();
-                    DownloadLog.log(context, "IOEx " + e.getClass().getName() + ": " + e.getMessage());
-                    if (cancelled.get() || aborted.get()) {
-                        DownloadLog.log(context, "return 0 cancelled");
-                        return 0;
-                    }
-                    if (segIndex >= 0 && !aborted.get()) Log.d("Downloader", "SEG error idx=" + segIndex + " attempt=" + attempt + " " + e.getClass().getSimpleName() + " " + e.getMessage());
-                    if (attempt < MAX_RETRIES) {
-                        try { Thread.sleep(RETRY_DELAYS_MS[attempt]); } catch (InterruptedException ignored) {}
-                    }
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                    DownloadLog.log(context, "return 0 interrupted");
-                    return 0;
-                }
-            }
+                     dest.delete();
+                     DownloadLog.log(context, "IOEx " + e.getClass().getName() + ": " + e.getMessage());
+                     if (cancelled.get() || aborted.get()) {
+                         DownloadLog.log(context, "return 0 cancelled");
+                         return 0;
+                     }
+                     if (paused.get()) {
+                         attempt--;
+                         continue;
+                     }
+                     if (segIndex >= 0 && !aborted.get()) Log.d("Downloader", "SEG error idx=" + segIndex + " attempt=" + attempt + " " + e.getClass().getSimpleName() + " " + e.getMessage());
+                     if (attempt < MAX_RETRIES) {
+                         sleepUnlessStopped(RETRY_DELAYS_MS[attempt]);
+                     }
+                 }
+             }
             DownloadLog.log(context, "return 0 retries exhausted");
             return 0;
         }
