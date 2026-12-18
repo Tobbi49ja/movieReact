@@ -36,6 +36,33 @@ const formatSize = (estBytes) => {
   return `~${(mb / 1024).toFixed(1)} GB`;
 };
 
+const languageName = (language) => {
+  if (!language) return "";
+  const code = String(language).trim();
+  const normalized = code.toLowerCase().replace(/_/g, "-");
+  const base = normalized.split("-")[0];
+  const aliases = {
+    eng: "en", fra: "fr", fre: "fr", deu: "de", ger: "de",
+    spa: "es", ita: "it", por: "pt", rus: "ru", jpn: "ja",
+    kor: "ko", chi: "zh", zho: "zh",
+  };
+  const lookupCode = aliases[base] || base;
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "language" }).of(lookupCode);
+    if (name) return name;
+  } catch {}
+  return code;
+};
+
+const isEnglishLanguage = (language) =>
+  String(language || "").trim().toLowerCase().replace(/_/g, "-").startsWith("en");
+
+const toLanguageArray = (languages) => {
+  if (Array.isArray(languages)) return languages;
+  if (languages && typeof languages.toArray === "function") return languages.toArray();
+  return [];
+};
+
 export default function DownloadSheet({
   tmdbId,
   type,
@@ -45,6 +72,7 @@ export default function DownloadSheet({
   releaseDate,
   runtime,
   poster,
+  originalLanguage,
   providerId,
   onProviderChange,
   onClose,
@@ -65,6 +93,7 @@ export default function DownloadSheet({
   const [softBudgetVisible, setSoftBudgetVisible] = useState(false);
   const [releaseInfo, setReleaseInfo] = useState(null);
   const [qualityAssessment, setQualityAssessment] = useState(null);
+  const [downloadConfirmVisible, setDownloadConfirmVisible] = useState(false);
   const triedRef = useRef(new Set());
   const controllerRef = useRef(null);
   const retryCountRef = useRef(0);
@@ -250,6 +279,28 @@ export default function DownloadSheet({
     [qualities]
   );
 
+  const audioLanguageCheck = useMemo(() => {
+    const selectedAudioLang = selectedQuality?.audioLang;
+    const selectedAudioLangSet = selectedAudioLang != null && String(selectedAudioLang).trim() !== "";
+    const audioLangs = toLanguageArray(selectedQuality?.audioLangs);
+    const originalLanguageSet = originalLanguage != null && String(originalLanguage).trim() !== "";
+    const originalLanguageNonEnglish = originalLanguageSet && !isEnglishLanguage(originalLanguage);
+    const hasEnglishAudio = audioLangs.some((language) => isEnglishLanguage(language));
+
+    const conditionA = selectedAudioLangSet && !isEnglishLanguage(selectedAudioLang);
+    const conditionB = originalLanguageNonEnglish && !hasEnglishAudio;
+    const nonEnglish = conditionA || conditionB;
+
+    return {
+      nonEnglish,
+      detectedLanguageName: languageName(conditionA ? selectedAudioLang : originalLanguage),
+    };
+  }, [selectedQuality, originalLanguage]);
+
+  useEffect(() => {
+    setDownloadConfirmVisible(false);
+  }, [selectedQuality]);
+
   const remainingProviders = useMemo(
     () =>
       getDownloadableProviders().filter(
@@ -287,7 +338,7 @@ export default function DownloadSheet({
     startScan(nextProviderId, "pick");
   };
 
-  const handleDownload = async () => {
+  const performDownload = async () => {
     if (!selectedQuality) return;
     if (startingRef.current) return;
     const label = selectedQuality.label || selectedQuality.quality || "";
@@ -336,10 +387,6 @@ export default function DownloadSheet({
       toast("Download started");
     } catch (e) {
       startingRef.current = false;
-      if (e?.code === "WIFI_ONLY") {
-        toast("Wi-Fi only is on. Connect to Wi-Fi to download.");
-        return;
-      }
       const result = lastResultRef.current;
       if (result?.providerId && result?.embedUrl) {
         invalidateResolveCache(result.providerId, result.embedUrl);
@@ -347,6 +394,14 @@ export default function DownloadSheet({
       setError(e?.message || "Failed to start download.");
       setStatus("error");
     }
+  };
+
+  const handleDownload = () => {
+    if (audioLanguageCheck.nonEnglish) {
+      setDownloadConfirmVisible(true);
+      return;
+    }
+    performDownload();
   };
 
   const showBestAvailable = sortedQualities.length === 1;
@@ -763,23 +818,84 @@ export default function DownloadSheet({
                     ⚠️ This title may be a camera recording. Quality may be low.
                   </div>
                 )}
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  style={{
-                    width: "100%",
-                    border: "none",
-                    borderRadius: 12,
-                    background: "#2563eb",
-                    color: "#fff",
-                    fontWeight: 700,
-                    fontSize: 16,
-                    padding: "14px 18px",
-                    cursor: "pointer",
-                  }}
-                >
-                  {qualityAssessment?.tier === "cam" ? "Download anyway" : "Download"}
-                </button>
+                {audioLanguageCheck.nonEnglish && (
+                  <div
+                    style={{
+                      background: "rgba(217,119,6,0.15)",
+                      border: "1px solid rgba(217,119,6,0.35)",
+                      borderRadius: 10,
+                      padding: "10px 14px",
+                      marginBottom: 12,
+                      fontSize: 13,
+                      color: "#fbbf24",
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    This title may not have English audio (detected: {audioLanguageCheck.detectedLanguageName || "Unknown"}).
+                  </div>
+                )}
+                {downloadConfirmVisible ? (
+                  <div style={{ display: "grid", gap: 12 }}>
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>Download anyway?</div>
+                    <div style={{ display: "flex", gap: 10 }}>
+                      <button
+                        type="button"
+                        onClick={() => setDownloadConfirmVisible(false)}
+                        style={{
+                          flex: 1,
+                          border: "1px solid rgba(255,255,255,0.18)",
+                          borderRadius: 12,
+                          background: "rgba(255,255,255,0.08)",
+                          color: "#fff",
+                          fontWeight: 700,
+                          fontSize: 16,
+                          padding: "14px 18px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDownloadConfirmVisible(false);
+                          performDownload();
+                        }}
+                        style={{
+                          flex: 1,
+                          border: "none",
+                          borderRadius: 12,
+                          background: "#2563eb",
+                          color: "#fff",
+                          fontWeight: 700,
+                          fontSize: 16,
+                          padding: "14px 18px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Download
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    style={{
+                      width: "100%",
+                      border: "none",
+                      borderRadius: 12,
+                      background: "#2563eb",
+                      color: "#fff",
+                      fontWeight: 700,
+                      fontSize: 16,
+                      padding: "14px 18px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {qualityAssessment?.tier === "cam" ? "Download anyway" : "Download"}
+                  </button>
+                )}
               </>
             )}
           </>

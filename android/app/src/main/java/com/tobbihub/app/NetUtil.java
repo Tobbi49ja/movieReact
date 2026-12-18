@@ -1,7 +1,6 @@
 package com.tobbihub.app;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -81,51 +80,5 @@ public final class NetUtil {
         return true;
     }
 
-    private static final String PREFS_NAME = "tobbihub_prefs";
     private static final String KEY_WIFI_ONLY = "wifi_only";
-
-    /** Persist the wifi-only toggle in SharedPreferences. Never throws. */
-    public static void setWifiOnly(Context c, boolean on) {
-        try {
-            SharedPreferences prefs = c.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            prefs.edit().putBoolean(KEY_WIFI_ONLY, on).apply();
-        } catch (Exception e) {
-            // Never throw
-        }
-    }
-
-    /** True when wifi-only mode is enabled. Default false. Never throws. */
-    public static boolean isWifiOnly(Context c) {
-        try {
-            SharedPreferences prefs = c.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            return prefs.getBoolean(KEY_WIFI_ONLY, false);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /** True when wifi-only is enabled but the active network is metered. Never throws. */
-    public static boolean blockedByWifiOnly(Context c) {
-        return isWifiOnly(c) && !isWifiLike(c);
-    }
-
-    /**
-     * Blocks until wifi-only allows traffic (network unmetered or wifi-only off).
-     * Returns true when allowed. Returns false when any stop flag becomes true. No deadline.
-     * Never throws.
-     */
-    public static boolean waitForWifiAllowed(Context c, AtomicBoolean... stop) {
-        while (blockedByWifiOnly(c)) {
-            for (AtomicBoolean flag : stop) {
-                if (flag != null && flag.get()) return false;
-            }
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
-        }
-        return true;
-    }
 }

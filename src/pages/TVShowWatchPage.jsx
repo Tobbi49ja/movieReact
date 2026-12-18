@@ -1,6 +1,7 @@
 // src/pages/TVShowWatchPage.jsx
 import { useParams } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import toast from "react-hot-toast";
 import { setImmersiveView } from "../lib/immersiveView";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
@@ -52,6 +53,7 @@ export default function TVShowWatchPage() {
   const [trailerKey, setTrailerKey] = useState(null);
   const [showTrailer, setShowTrailer] = useState(false);
   const [showEpisodePanel, setShowEpisodePanel] = useState(false);
+  const [useOfflinePlay, setUseOfflinePlay] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showLoading, setShowLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -63,6 +65,9 @@ export default function TVShowWatchPage() {
   const [deviceType, setDeviceType] = useState("");
   const [activeSource, setActiveSource] = useState(0);
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+  useEffect(() => {
+    setUseOfflinePlay(false);
+  }, [selectedSeason, selectedEpisode?.episode_number]);
   const [autoNextCountdown, setAutoNextCountdown] = useState(null);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [similarShows, setSimilarShows] = useState([]);
@@ -87,10 +92,16 @@ export default function TVShowWatchPage() {
   const { enabled: dataSaver } = useDataSaver();
   const { mode } = useContentMode();
   const downloads = useDownloads();
-  const localDownload = downloads.find((item) =>
-    item.status === "done" &&
-    (item.tmdbId === show?.id || item.title === show?.name || item.title === show?.original_name)
-  );
+  const localDownload = !selectedEpisode || show?.id == null
+    ? null
+    : downloads.find((item) =>
+        item.type === "tv" &&
+        String(item.tmdbId) === String(show?.id) &&
+        item.season == selectedSeason &&
+        Number(item.episode) === Number(selectedEpisode.episode_number) &&
+        item.status === "done" &&
+        Boolean(item.path)
+      ) || null;
   const localMediaSrc = isApp && localDownload?.path ? Capacitor.convertFileSrc(localDownload.path) : "";
   useEffect(() => { setCommentsInView(inView); }, [inView]);
 
@@ -660,6 +671,16 @@ export default function TVShowWatchPage() {
         )}
 
         <div className="video-container">
+          {localMediaSrc && !useOfflinePlay && (
+            <button
+              type="button"
+              className="fullscreen-btn"
+              style={{ marginBottom: "0.75rem" }}
+              onClick={() => setUseOfflinePlay(true)}
+            >
+              Play downloaded copy
+            </button>
+          )}
           <div
             ref={playerWrapRef}
             style={{
@@ -674,13 +695,16 @@ export default function TVShowWatchPage() {
               background: isImmersive ? "#000" : undefined,
             }}
           >
-            {localMediaSrc ? (
+            {localMediaSrc && useOfflinePlay ? (
               <video
                 key={localMediaSrc}
                 src={localMediaSrc}
                 controls
-                autoPlay
                 playsInline
+                onError={() => {
+                  setUseOfflinePlay(false);
+                  toast("Downloaded file can't be played. Streaming instead.");
+                }}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', background: '#000' }}
               />
             ) : !iframeLoaded ? (
@@ -961,6 +985,7 @@ export default function TVShowWatchPage() {
           episode={selectedEpisode?.episode_number}
           title={show?.name || "TV show"}
           poster={show?.poster_path ? tmdbImg(show?.poster_path, "w342", "poster") : ""}
+          originalLanguage={show?.original_language}
           providerId={src?.id || ""}
           onProviderChange={(nextProviderId) => {
             const index = SOURCES.findIndex((source) => source.id === nextProviderId);

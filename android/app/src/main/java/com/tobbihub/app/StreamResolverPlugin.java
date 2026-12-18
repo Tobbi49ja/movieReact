@@ -2071,6 +2071,11 @@ private void rejectPlaylistFetch(PluginCall call, FetchResult result, List<Strin
             return null;
         }
         for (AudioMedia am : audios) {
+            if (am.language != null && am.language.toLowerCase().startsWith("en")) {
+                return am;
+            }
+        }
+        for (AudioMedia am : audios) {
             if (am.isDefault) {
                 return am;
             }
@@ -2453,6 +2458,14 @@ private void rejectPlaylistFetch(PluginCall call, FetchResult result, List<Strin
         quality.put("url", qr.variant.url);
         if (qr.audioUrl != null) {
             quality.put("audioUrl", qr.audioUrl);
+            if (qr.audioLang != null) {
+                quality.put("audioLang", qr.audioLang);
+            }
+            JSArray audioLangs = new JSArray();
+            for (String language : qr.audioLangs) {
+                audioLangs.put(language);
+            }
+            quality.put("audioLangs", audioLangs);
         }
         quality.put("container", qr.container);
         if (qr.initUrl != null && !qr.initUrl.isEmpty()) {
@@ -2775,6 +2788,8 @@ private void rejectPlaylistFetch(PluginCall call, FetchResult result, List<Strin
         String keyMethod = "NONE";
         boolean live = false;
         String audioUrl = null;
+        String audioLang = null;
+        List<String> audioLangs = new ArrayList<>();
         int audioSegmentCount = 0;
         int audioDurationSec = 0;
         long estBytes = -1;
@@ -2829,6 +2844,15 @@ private void rejectPlaylistFetch(PluginCall call, FetchResult result, List<Strin
             if (variant.audioGroup != null) {
                 AudioMedia audioMedia = findAudioMediaStatic(variant.audioGroup, mediaGroups, masterUrl);
                 if (audioMedia != null) {
+                    List<AudioMedia> audios = mediaGroups.get(variant.audioGroup);
+                    if (audios != null) {
+                        for (AudioMedia am : audios) {
+                            if (am.language != null && !am.language.isEmpty() && !result.audioLangs.contains(am.language)) {
+                                result.audioLangs.add(am.language);
+                            }
+                        }
+                    }
+                    result.audioLang = audioMedia.language;
                     ParsedMedia audioParsed = fetchAndParseMediaPlaylist(audioMedia.url, userAgent, referer);
                     if (audioParsed != null) {
                         result.audioUrl = audioMedia.url;
@@ -2870,6 +2894,11 @@ private void rejectPlaylistFetch(PluginCall call, FetchResult result, List<Strin
             List<AudioMedia> audios = mediaGroups.get(groupId);
             if (audios == null || audios.isEmpty()) {
                 return null;
+            }
+            for (AudioMedia am : audios) {
+                if (am.language != null && am.language.toLowerCase().startsWith("en")) {
+                    return am;
+                }
             }
             for (AudioMedia am : audios) {
                 if (am.isDefault) {

@@ -1,6 +1,7 @@
 // src/pages/WatchPage.jsx
 import { useParams } from "react-router-dom";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import toast from "react-hot-toast";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import axios from "axios";
@@ -69,6 +70,10 @@ export default function WatchPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [reloading, setReloading] = useState(false);
   const [isImmersive, setIsImmersive] = useState(false);
+  const [useOfflinePlay, setUseOfflinePlay] = useState(false);
+  useEffect(() => {
+    setUseOfflinePlay(false);
+  }, [id]);
   useEffect(() => {
     setImmersiveView(isImmersive);
     return () => setImmersiveView(false);
@@ -77,8 +82,10 @@ export default function WatchPage() {
   const { enabled: dataSaver } = useDataSaver();
   const downloads = useDownloads();
   const localDownload = downloads.find((item) =>
+    item.type === "movie" &&
+    String(item.tmdbId) === String(movie?.id) &&
     item.status === "done" &&
-    (item.tmdbId === movie?.id || item.title === movie?.title || item.title === movie?.original_title)
+    item.path
   );
   const localMediaSrc = isApp && localDownload?.path ? Capacitor.convertFileSrc(localDownload.path) : "";
 
@@ -571,6 +578,16 @@ export default function WatchPage() {
         )}
 
         <div className="video-container">
+          {localMediaSrc && !useOfflinePlay && (
+            <button
+              type="button"
+              className="fullscreen-btn"
+              style={{ marginBottom: "0.75rem" }}
+              onClick={() => setUseOfflinePlay(true)}
+            >
+              Play downloaded copy
+            </button>
+          )}
           <div
             style={{
               position: isImmersive ? "fixed" : "relative",
@@ -588,13 +605,17 @@ export default function WatchPage() {
               if (iframeLoaded) reloadPlayer();
             }}
           >
-            {localMediaSrc ? (
+            {localMediaSrc && useOfflinePlay ? (
               <video
                 key={localMediaSrc}
                 src={localMediaSrc}
                 controls
-                autoPlay
                 playsInline
+                onError={() => {
+                  setUseOfflinePlay(false);
+                  setIframeLoaded(true);
+                  toast("Downloaded file can't be played. Streaming instead.");
+                }}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', background: '#000' }}
               />
             ) : !iframeLoaded ? (
@@ -813,6 +834,7 @@ export default function WatchPage() {
           releaseDate={movie.release_date}
           runtime={movie.runtime}
           poster={movie?.poster_path ? tmdbImg(movie?.poster_path, "w342", "poster") : ""}
+          originalLanguage={movie?.original_language}
           providerId={src?.id || ""}
           onProviderChange={(nextProviderId) => {
             const index = SOURCES.findIndex((source) => source.id === nextProviderId);

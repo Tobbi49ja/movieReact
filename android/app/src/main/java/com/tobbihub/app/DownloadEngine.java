@@ -933,18 +933,8 @@ public class DownloadEngine {
                         return 0;
                     }
                 }
-                if (NetUtil.blockedByWifiOnly(context)) {
-                    DownloadLog.log(context, "wifiOnly stall");
-                }
-                while (true) {
-                    while (paused.get() && !cancelled.get() && !aborted.get()) {
-                        try { Thread.sleep(200); } catch (InterruptedException ignored) {}
-                    }
-                    if (cancelled.get() || aborted.get()) {
-                        DownloadLog.log(context, "return 0 cancelled");
-                        return 0;
-                    }
-                    if (NetUtil.waitForWifiAllowed(context, cancelled, paused, aborted)) break;
+                while (paused.get() && !cancelled.get() && !aborted.get()) {
+                    try { Thread.sleep(200); } catch (InterruptedException ignored) {}
                 }
                 if (cancelled.get() || aborted.get()) {
                     DownloadLog.log(context, "return 0 cancelled");

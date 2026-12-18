@@ -278,9 +278,7 @@ body:has(.downloads-page) footer {
 }
 
 .downloads-card-episode-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
+  max-width: 60%;
   padding: 0.2rem 0.5rem;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.75);
@@ -291,7 +289,22 @@ body:has(.downloads-page) footer {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--downloads-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.badge-part { display: inline; }
+.badge-season::before { content: "Season "; }
+.badge-episode::before { content: "Episode "; }
+
+@media (max-width: 479px) {
+  .badge-season::before { content: ""; }
+  .badge-episode::before { content: ""; }
+  .downloads-card-episode-badge {
+    font-size: 0.55rem;
+    padding: 0.15rem 0.4rem;
+  }
 }
 
 .downloads-card-overlay {
@@ -301,8 +314,22 @@ body:has(.downloads-page) footer {
   flex-direction: column;
   justify-content: space-between;
   padding: 8px;
-  opacity: 1;
   pointer-events: auto;
+  opacity: 1;
+}
+
+.downloads-overlay-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.downloads-overlay-btn--pause-resume {
+  align-self: flex-start;
+}
+
+.downloads-overlay-btn--export {
+  margin-left: auto;
 }
 
 .downloads-overlay-btn {
@@ -324,10 +351,6 @@ body:has(.downloads-page) footer {
   transform: scale(1.1);
   border-color: rgba(229, 9, 20, 0.5);
   background: rgba(229, 9, 20, 0.15);
-}
-
-.downloads-overlay-btn:first-child {
-  align-self: flex-start;
 }
 
 .downloads-overlay-btn.play {
@@ -532,10 +555,5 @@ body:has(.downloads-page) footer {
 
   .downloads-card-meta {
     font-size: 0.65rem;
-  }
-
-  .downloads-card-episode-badge {
-    font-size: 0.55rem;
-    padding: 0.15rem 0.4rem;
   }
 }

@@ -136,10 +136,6 @@ export default function DownloadsPage() {
       try {
         await resume(download.id);
       } catch (e) {
-        if (e?.code === "WIFI_ONLY") {
-          alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
-          return;
-        }
         throw e;
       }
     }
@@ -163,7 +159,7 @@ export default function DownloadsPage() {
       if (!quality) throw new Error("No matching quality found.");
       await resume(download.id, { quality, headers: result?.headers || {} });
     } catch (e) {
-      alert(e?.code === "WIFI_ONLY" ? "Wi-Fi only is on. Connect to Wi-Fi to resume." : e?.message || "Retry failed.");
+      alert(e?.message || "Retry failed.");
     }
   };
 
@@ -232,6 +228,8 @@ export default function DownloadsPage() {
     const seasonNum = getSeasonNumber(download);
     const episodeNum = getEpisodeNumber(download);
     const showEpisodeBadge = seasonNum !== null && episodeNum !== null;
+    const isPausable = ["queued", "downloading", "paused", "failed"].includes(download.status);
+    const showSpeed = download.status === "downloading";
 
     return (
       <article key={download.id} className={`downloads-card ${download.status}`}>
@@ -243,28 +241,39 @@ export default function DownloadsPage() {
               <span>{download.title?.slice(0, 2).toUpperCase() || "DL"}</span>
             </div>
           )}
-          {showEpisodeBadge && (
-            <div className="downloads-card-episode-badge">Season {seasonNum} · Episode {episodeNum}</div>
-          )}
           <div className="downloads-card-overlay">
-            {isActive && (
-              <button
-                type="button"
-                className="downloads-overlay-btn"
-                onClick={(e) => { e.stopPropagation(); handleTogglePause(download); }}
-                aria-label={canPause ? "Pause download" : "Resume download"}
-              >
-                {canPause ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
-              </button>
-            )}
+            <div className="downloads-overlay-row">
+              {showEpisodeBadge && (
+                <div className="downloads-card-episode-badge">
+                  <span className="badge-part badge-season">S{seasonNum}</span>
+                  <span className="badge-sep"> · </span>
+                  <span className="badge-part badge-episode">E{episodeNum}</span>
+                </div>
+              )}
+              {isPausable && (
+                <button
+                  type="button"
+                  className="downloads-overlay-btn downloads-overlay-btn--pause-resume"
+                  onClick={(e) => { e.stopPropagation(); handleTogglePause(download); }}
+                  aria-label={canPause ? "Pause download" : "Resume download"}
+                >
+                  {canPause ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+                </button>
+              )}
+              {download.status === "done" && (
+                <button
+                  type="button"
+                  className="downloads-overlay-btn downloads-overlay-btn--export"
+                  onClick={(e) => { e.stopPropagation(); handleExport(download); }}
+                  aria-label="Export download"
+                >
+                  {exportBusy[download.id] !== undefined ? `${exportBusy[download.id]}%` : <FiDownload aria-hidden="true" />}
+                </button>
+              )}
+            </div>
             {download.status === "done" && (
               <button type="button" className="downloads-overlay-btn play" onClick={(e) => { e.stopPropagation(); handlePlay(download); }} aria-label="Play download">
                 <FiPlay aria-hidden="true" />
-              </button>
-            )}
-            {download.status === "done" && (
-              <button type="button" className="downloads-overlay-btn" onClick={(e) => { e.stopPropagation(); handleExport(download); }} aria-label="Export download">
-                {exportBusy[download.id] !== undefined ? `${exportBusy[download.id]}%` : <FiDownload aria-hidden="true" />}
               </button>
             )}
             <button
@@ -294,9 +303,9 @@ export default function DownloadsPage() {
               {formatStatus(download.status)}
             </span>
           </div>
-          {isActive && (
+          {showSpeed && (
             <div className="downloads-card-speed">
-              {speed && <span>{speed}</span>}
+              <span>{speed}</span>
               <span>{progress}%</span>
             </div>
           )}
@@ -317,10 +326,6 @@ export default function DownloadsPage() {
                     try {
                       await resume(download.id);
                     } catch (e) {
-                      if (e?.code === "WIFI_ONLY") {
-                        alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
-                        return;
-                      }
                       setToast((e && (e.message || e.code)) || "Retry failed.");
                       setTimeout(() => setToast(""), 4000);
                     }
@@ -401,26 +406,37 @@ export default function DownloadsPage() {
                                       <span>{ep.title?.slice(0, 2).toUpperCase() || "DL"}</span>
                                     </div>
                                   )}
-                                  <div className="downloads-card-episode-badge">Season {season.seasonNum} · Episode {getEpisodeNumber(ep)}</div>
                                   <div className="downloads-card-overlay">
-                                    {["queued", "downloading"].includes(ep.status) && (
-                                      <button
-                                        type="button"
-                                        className="downloads-overlay-btn"
-                                        onClick={(e) => { e.stopPropagation(); handleTogglePause(ep); }}
-                                        aria-label={["queued", "downloading"].includes(ep.status) ? "Pause download" : "Resume download"}
-                                      >
-                                        {["queued", "downloading"].includes(ep.status) ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
-                                      </button>
-                                    )}
+                                    <div className="downloads-overlay-row">
+                                      <div className="downloads-card-episode-badge">
+                                        <span className="badge-part badge-season">S{season.seasonNum}</span>
+                                        <span className="badge-sep"> · </span>
+                                        <span className="badge-part badge-episode">E{getEpisodeNumber(ep)}</span>
+                                      </div>
+                                      {["queued", "downloading", "paused", "failed"].includes(ep.status) && (
+                                        <button
+                                          type="button"
+                                          className="downloads-overlay-btn downloads-overlay-btn--pause-resume"
+                                          onClick={(e) => { e.stopPropagation(); handleTogglePause(ep); }}
+                                          aria-label={["queued", "downloading"].includes(ep.status) ? "Pause download" : "Resume download"}
+                                        >
+                                          {["queued", "downloading"].includes(ep.status) ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+                                        </button>
+                                      )}
+                                      {ep.status === "done" && (
+                                        <button
+                                          type="button"
+                                          className="downloads-overlay-btn downloads-overlay-btn--export"
+                                          onClick={(e) => { e.stopPropagation(); handleExport(ep); }}
+                                          aria-label="Export download"
+                                        >
+                                          {exportBusy[ep.id] !== undefined ? `${exportBusy[ep.id]}%` : <FiDownload aria-hidden="true" />}
+                                        </button>
+                                      )}
+                                    </div>
                                     {ep.status === "done" && (
                                       <button type="button" className="downloads-overlay-btn play" onClick={(e) => { e.stopPropagation(); handlePlay(ep); }} aria-label="Play download">
                                         <FiPlay aria-hidden="true" />
-                                      </button>
-                                    )}
-                                    {ep.status === "done" && (
-                                      <button type="button" className="downloads-overlay-btn" onClick={(e) => { e.stopPropagation(); handleExport(ep); }} aria-label="Export download">
-                                        {exportBusy[ep.id] !== undefined ? `${exportBusy[ep.id]}%` : <FiDownload aria-hidden="true" />}
                                       </button>
                                     )}
                                     <button
@@ -450,7 +466,7 @@ export default function DownloadsPage() {
                                       {formatStatus(ep.status)}
                                     </span>
                                   </div>
-                                  {["queued", "downloading", "paused"].includes(ep.status) && (
+                                  {ep.status === "downloading" && (
                                     <div className="downloads-card-speed">
                                       {formatSpeed(ep.speedBps) && <span>{formatSpeed(ep.speedBps)}</span>}
                                       <span>{Math.min(Math.max(Number(ep.progress) || 0, 0), 100)}%</span>
@@ -473,10 +489,6 @@ export default function DownloadsPage() {
                                             try {
                                               await resume(ep.id);
                                             } catch (e) {
-                                              if (e?.code === "WIFI_ONLY") {
-                                                alert("Wi-Fi only is on. Connect to Wi-Fi to resume.");
-                                                return;
-                                              }
                                               setToast((e && (e.message || e.code)) || "Retry failed.");
                                               setTimeout(() => setToast(""), 4000);
                                             }
