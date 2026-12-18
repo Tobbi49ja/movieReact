@@ -67,6 +67,7 @@ export default function WatchPage() {
   const foundStreamsRef = useRef([]);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [reloading, setReloading] = useState(false);
   const [isImmersive, setIsImmersive] = useState(false);
   useEffect(() => {
     setImmersiveView(isImmersive);
@@ -86,10 +87,14 @@ export default function WatchPage() {
   const handleFullscreen = () => {
     const el = playerWrapRef.current || iframeRef.current;
     if (!el) return;
-    if (el.requestFullscreen) el.requestFullscreen();
-    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
-    else if (el.msRequestFullscreen) el.msRequestFullscreen();
+    const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+    if (fn) {
+      Promise.resolve(fn.call(el)).catch(() => {
+        if (!isImmersive) toggleImmersive();
+      });
+    } else if (!isImmersive) {
+      toggleImmersive();
+    }
   };
 
   const toggleImmersive = () => {
@@ -636,6 +641,24 @@ export default function WatchPage() {
               />
             )}
           </div>
+          {reloading && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'rgba(0,0,0,0.7)',
+                color: '#fff',
+                fontSize: '0.9rem',
+                zIndex: 10,
+                pointerEvents: 'none',
+              }}
+            >
+              Reloading player...
+            </div>
+          )}
         </div>
         <div className="player-actions">
           <button className="fullscreen-btn" onClick={handleFullscreen} aria-label="Fullscreen">
@@ -643,10 +666,15 @@ export default function WatchPage() {
           </button>
           <button
             className="fullscreen-btn"
-            onClick={() => setReloadKey((k) => k + 1)}
+            onClick={() => {
+              setReloadKey((k) => k + 1);
+              setReloading(true);
+              setTimeout(() => setReloading(false), 1200);
+            }}
             aria-label="Reload player"
+            disabled={reloading}
           >
-            Reload player
+            {reloading ? "Reloading player..." : "Reload player"}
           </button>
           <button
             className="download-btn"

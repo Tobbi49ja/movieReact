@@ -42,6 +42,25 @@ public final class NetUtil {
     }
 
     /**
+     * True when the active network is Wi-Fi or Ethernet-like. Unknown = true (never block on
+     * uncertainty); false for cellular without WIFI/ETHERNET.
+     */
+    public static boolean isWifiLike(Context c) {
+        try {
+            ConnectivityManager cm = manager(c);
+            if (cm == null) return true;
+            Network network = cm.getActiveNetwork();
+            if (network == null) return true;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+            if (caps == null) return true;
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /**
      * Blocks until online. Returns true when online. Returns false when maxWaitMs passes
      * or any stop flag (pause, cancel, aborted) becomes true. Does not throw.
      */
@@ -87,7 +106,7 @@ public final class NetUtil {
 
     /** True when wifi-only is enabled but the active network is metered. Never throws. */
     public static boolean blockedByWifiOnly(Context c) {
-        return isWifiOnly(c) && !isUnmetered(c);
+        return isWifiOnly(c) && !isWifiLike(c);
     }
 
     /**

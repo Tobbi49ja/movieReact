@@ -11,7 +11,7 @@ async function assertNetworkAllowed() {
     if (Capacitor.isNativePlatform()) { const e = new Error("WIFI_ONLY"); e.code = "WIFI_ONLY"; throw e; }
     return;
   }
-  if (s && s.unmetered === false) { const e = new Error("WIFI_ONLY"); e.code = "WIFI_ONLY"; throw e; }
+  if (s.onWifi === false || (s.onWifi === undefined && s.unmetered === false)) { const e = new Error("WIFI_ONLY"); e.code = "WIFI_ONLY"; throw e; }
 }
 
 export const start = async (req) => {

@@ -68,6 +68,7 @@ export default function TVShowWatchPage() {
   const [similarShows, setSimilarShows] = useState([]);
   const [isImmersive, setIsImmersive] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [reloading, setReloading] = useState(false);
   useEffect(() => {
     setImmersiveView(isImmersive);
     return () => setImmersiveView(false);
@@ -77,6 +78,7 @@ export default function TVShowWatchPage() {
   const trailerRef = useRef(null);
   const trailerIframeRef = useRef(null);
   const iframeRef = useRef(null);
+  const playerWrapRef = useRef(null);
   const commentsSectionRef = useRef(null);
   const foundStreamsRef = useRef([]);
   const [commentsInView, setCommentsInView] = useState(false);
@@ -434,12 +436,16 @@ export default function TVShowWatchPage() {
   };
 
   const handleFullscreen = () => {
-    const el = iframeRef.current;
+    const el = playerWrapRef.current || iframeRef.current;
     if (!el) return;
-    if (el.requestFullscreen) el.requestFullscreen();
-    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
-    else if (el.msRequestFullscreen) el.msRequestFullscreen();
+    const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+    if (fn) {
+      Promise.resolve(fn.call(el)).catch(() => {
+        if (!isImmersive) toggleImmersive();
+      });
+    } else if (!isImmersive) {
+      toggleImmersive();
+    }
   };
 
   const toggleImmersive = () => {
@@ -654,17 +660,20 @@ export default function TVShowWatchPage() {
         )}
 
         <div className="video-container">
-          <div style={{
-            position: isImmersive ? "fixed" : "relative",
-            inset: isImmersive ? 0 : undefined,
-            width: isImmersive ? "100%" : "100%",
-            height: isImmersive ? "100%" : undefined,
-            minHeight: isImmersive ? "100vh" : undefined,
-            maxHeight: isImmersive ? undefined : "80svh",
-            aspectRatio: isImmersive ? undefined : "16/9",
-            zIndex: isImmersive ? 2147483647 : undefined,
-            background: isImmersive ? "#000" : undefined,
-          }}>
+          <div
+            ref={playerWrapRef}
+            style={{
+              position: isImmersive ? "fixed" : "relative",
+              inset: isImmersive ? 0 : undefined,
+              width: isImmersive ? "100%" : "100%",
+              height: isImmersive ? "100%" : undefined,
+              minHeight: isImmersive ? "100vh" : undefined,
+              maxHeight: isImmersive ? undefined : "80svh",
+              aspectRatio: isImmersive ? undefined : "16/9",
+              zIndex: isImmersive ? 2147483647 : undefined,
+              background: isImmersive ? "#000" : undefined,
+            }}
+          >
             {localMediaSrc ? (
               <video
                 key={localMediaSrc}
@@ -720,6 +729,24 @@ export default function TVShowWatchPage() {
               />
             )}
           </div>
+          {reloading && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'rgba(0,0,0,0.7)',
+                color: '#fff',
+                fontSize: '0.9rem',
+                zIndex: 10,
+                pointerEvents: 'none',
+              }}
+            >
+              Reloading player...
+            </div>
+          )}
         </div>
         {currentSource && (
           <div className="player-actions">
@@ -728,10 +755,16 @@ export default function TVShowWatchPage() {
             </button>
             <button
               className="fullscreen-btn"
-              onClick={() => setReloadKey((k) => k + 1)}
+              onClick={() => {
+                setReloadKey((k) => k + 1);
+                setIframeLoaded(false);
+                setReloading(true);
+                setTimeout(() => setReloading(false), 1200);
+              }}
               aria-label="Reload player"
+              disabled={reloading}
             >
-              Reload player
+              {reloading ? "Reloading player..." : "Reload player"}
             </button>
             <button
               className="download-btn"

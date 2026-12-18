@@ -195,6 +195,7 @@ public class DownloaderPlugin extends Plugin {
         JSObject out = new JSObject();
         out.put("online", NetUtil.isOnline(getContext()));
         out.put("unmetered", NetUtil.isUnmetered(getContext()));
+        out.put("onWifi", NetUtil.isWifiLike(getContext()));
         call.resolve(out);
     }
 

@@ -242,3 +242,20 @@ html[data-app="true"] .comment-btn {
 html[data-app="true"] footer {
   display: none !important;
 }
+
+@media (max-width: 768px) {
+  html[data-app="true"] .player-actions button,
+  html[data-app="true"] .fullscreen-btn,
+  html[data-app="true"] .download-btn {
+    padding: 0.45rem 0.8rem;
+    font-size: 0.8rem;
+    gap: 0.3rem;
+    min-height: auto;
+    border-radius: 8px;
+  }
+  html[data-app="true"] .fullscreen-btn svg,
+  html[data-app="true"] .download-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+}
