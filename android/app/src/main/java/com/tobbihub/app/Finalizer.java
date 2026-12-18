@@ -256,12 +256,7 @@ public class Finalizer {
         m.errorCode = null;
         m.error = null;
         m.save(dir);
-        // TEMP-DEBUG: keep joined movie.ts; rename to movie_raw.ts instead of deleting it
-        File rawTs = new File(dir, "movie_raw.ts");
-        if (tsFile.exists() && !tsFile.renameTo(rawTs)) {
-            tsFile.delete();
-        }
-        deleteIntermediates(dir, null);
+        deleteIntermediates(dir, tsFile);
         return;
     }
 
