@@ -86,6 +86,7 @@ html[data-app="true"] body {
 @media (max-width: 767px) {
   html, body {
     scrollbar-width: none;
+    overflow-x: clip;
   }
   html::-webkit-scrollbar, body::-webkit-scrollbar {
     display: none;

@@ -365,6 +365,7 @@
   }
   .bottom-nav {
     display: flex;
+    overscroll-behavior-x: contain;
   }
   .app-with-sidebar {
     padding-bottom: calc(60px + env(safe-area-inset-bottom));
