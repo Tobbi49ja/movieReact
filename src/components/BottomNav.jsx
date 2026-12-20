@@ -17,6 +17,44 @@ import {
 import { isApp as isPlatformApp } from "../lib/platform";
 import AppPillNav from "./AppPillNav";
 
+function FlagUS() {
+  return (
+    <svg
+      viewBox="0 0 38 20"
+      width="18"
+      height="12"
+      aria-hidden="true"
+      style={{ display: "inline-block", verticalAlign: "middle", borderRadius: 2 }}
+    >
+      <rect width="38" height="20" fill="#fff" />
+      <rect y="0" width="38" height="1.538" fill="#b22234" />
+      <rect y="3.077" width="38" height="1.538" fill="#b22234" />
+      <rect y="6.154" width="38" height="1.538" fill="#b22234" />
+      <rect y="9.231" width="38" height="1.538" fill="#b22234" />
+      <rect y="12.308" width="38" height="1.538" fill="#b22234" />
+      <rect y="15.385" width="38" height="1.538" fill="#b22234" />
+      <rect y="18.462" width="38" height="1.538" fill="#b22234" />
+      <rect width="15.2" height="10.769" fill="#3c3b6e" />
+    </svg>
+  );
+}
+
+function FlagNG() {
+  return (
+    <svg
+      viewBox="0 0 30 20"
+      width="18"
+      height="12"
+      aria-hidden="true"
+      style={{ display: "inline-block", verticalAlign: "middle", borderRadius: 2 }}
+    >
+      <rect width="10" height="20" fill="#008751" />
+      <rect x="10" width="10" height="20" fill="#fff" />
+      <rect x="20" width="10" height="20" fill="#008751" />
+    </svg>
+  );
+}
+
 function LegacyBottomNav() {
   const location = useLocation();
   const { user } = useAuth();
@@ -86,7 +124,8 @@ function LegacyBottomNav() {
           aria-label="Hollywood mode"
           title="Hollywood"
         >
-          🇺🇸 Hollywood
+          <FlagUS />
+          <span className="mode-label" style={{ marginLeft: 6 }}>Hollywood</span>
         </button>
         <button
           onClick={() => setMode("nollywood")}
@@ -94,7 +133,8 @@ function LegacyBottomNav() {
           aria-label="Nollywood mode"
           title="Nollywood"
         >
-          🇳🇬 Nollywood
+          <FlagNG />
+          <span className="mode-label" style={{ marginLeft: 6 }}>Nollywood</span>
         </button>
       </div>
     </nav>
