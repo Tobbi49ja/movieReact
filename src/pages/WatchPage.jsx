@@ -66,6 +66,7 @@ export default function WatchPage() {
   const playerWrapRef = useRef(null);
   const commentsSectionRef = useRef(null);
   const foundStreamsRef = useRef([]);
+  const offlineFallbackTimerRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [reloading, setReloading] = useState(false);
@@ -74,6 +75,35 @@ export default function WatchPage() {
   useEffect(() => {
     setUseOfflinePlay(false);
   }, [id]);
+
+  const clearOfflineFallbackTimer = () => {
+    if (offlineFallbackTimerRef.current) {
+      clearTimeout(offlineFallbackTimerRef.current);
+      offlineFallbackTimerRef.current = null;
+    }
+  };
+
+  const handleOfflineFallback = () => {
+    clearOfflineFallbackTimer();
+    setUseOfflinePlay(false);
+    setIframeLoaded(true);
+    toast("Downloaded file can't be played. Streaming instead.");
+  };
+
+  const startOfflineFallbackTimer = () => {
+    clearOfflineFallbackTimer();
+    offlineFallbackTimerRef.current = setTimeout(handleOfflineFallback, 6000);
+  };
+
+  useEffect(() => {
+    if (!useOfflinePlay) {
+      clearOfflineFallbackTimer();
+      return undefined;
+    }
+    startOfflineFallbackTimer();
+    return clearOfflineFallbackTimer;
+  }, [useOfflinePlay]);
+
   useEffect(() => {
     setImmersiveView(isImmersive);
     return () => setImmersiveView(false);
@@ -612,10 +642,12 @@ export default function WatchPage() {
                 controls
                 playsInline
                 onError={() => {
-                  setUseOfflinePlay(false);
-                  setIframeLoaded(true);
-                  toast("Downloaded file can't be played. Streaming instead.");
+                  handleOfflineFallback();
                 }}
+                onPlaying={clearOfflineFallbackTimer}
+                onLoadedData={clearOfflineFallbackTimer}
+                onStalled={startOfflineFallbackTimer}
+                onAbort={startOfflineFallbackTimer}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', background: '#000' }}
               />
             ) : !iframeLoaded ? (

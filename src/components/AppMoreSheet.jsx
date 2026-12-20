@@ -21,6 +21,7 @@ import { useContentMode } from "../context/ContentModeContext";
 import { useDataSaver } from "../utils/dataSaver";
 import { useAuth } from "../context/AuthContext";
 import useNotifications from "../hooks/useNotifications";
+import useDownloads from "../hooks/useDownloads";
 import { isNativeApp, APP_URL } from "../utils/platform";
 import { fetchAppConfig } from "../utils/appConfig";
 import { App } from "@capacitor/app";
@@ -38,7 +39,11 @@ export default function AppMoreSheet({ open, onOpenChange }) {
   const { enabled: dataSaver, toggle: toggleDataSaver } = useDataSaver();
   const { user, logout } = useAuth();
   const { items } = useNotifications();
+  const downloads = useDownloads();
   const unreadCount = items.filter((item) => item.unread).length;
+  const activeDownloadCount = downloads.filter(
+    (download) => download.status === "downloading" || download.status === "queued"
+  ).length;
   const [cfg, setCfg] = useState(null);
   const [version, setVersion] = useState("");
   const [latestVersion, setLatestVersion] = useState("");
@@ -197,6 +202,9 @@ export default function AppMoreSheet({ open, onOpenChange }) {
             >
               <FiDownload />
               <span>Downloads</span>
+              {activeDownloadCount > 0 && (
+                <span className="app-badge">{activeDownloadCount > 9 ? "9+" : activeDownloadCount}</span>
+              )}
             </NavLink>
             <NavLink
               to="/history"

@@ -86,7 +86,35 @@ export default function TVShowWatchPage() {
   const playerWrapRef = useRef(null);
   const commentsSectionRef = useRef(null);
   const foundStreamsRef = useRef([]);
+  const offlineFallbackTimerRef = useRef(null);
   const [commentsInView, setCommentsInView] = useState(false);
+
+  const clearOfflineFallbackTimer = () => {
+    if (offlineFallbackTimerRef.current) {
+      clearTimeout(offlineFallbackTimerRef.current);
+      offlineFallbackTimerRef.current = null;
+    }
+  };
+
+  const handleOfflineFallback = () => {
+    clearOfflineFallbackTimer();
+    setUseOfflinePlay(false);
+    toast("Downloaded file can't be played. Streaming instead.");
+  };
+
+  const startOfflineFallbackTimer = () => {
+    clearOfflineFallbackTimer();
+    offlineFallbackTimerRef.current = setTimeout(handleOfflineFallback, 6000);
+  };
+
+  useEffect(() => {
+    if (!useOfflinePlay) {
+      clearOfflineFallbackTimer();
+      return undefined;
+    }
+    startOfflineFallbackTimer();
+    return clearOfflineFallbackTimer;
+  }, [useOfflinePlay]);
 
   const inView = useInView(commentsSectionRef, { rootMargin: "300px" });
   const { enabled: dataSaver } = useDataSaver();
@@ -702,9 +730,12 @@ export default function TVShowWatchPage() {
                 controls
                 playsInline
                 onError={() => {
-                  setUseOfflinePlay(false);
-                  toast("Downloaded file can't be played. Streaming instead.");
+                  handleOfflineFallback();
                 }}
+                onPlaying={clearOfflineFallbackTimer}
+                onLoadedData={clearOfflineFallbackTimer}
+                onStalled={startOfflineFallbackTimer}
+                onAbort={startOfflineFallbackTimer}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', background: '#000' }}
               />
             ) : !iframeLoaded ? (

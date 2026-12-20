@@ -49,6 +49,12 @@ function NotificationItem({ item, markRead }) {
     const link = item.link;
     if (!link) return;
 
+    if (link.startsWith("/")) {
+      const pathname = link.split("?")[0];
+      navigate(routeExists(pathname) ? link : "/", { replace: true });
+      return;
+    }
+
     try {
       const url = new URL(link);
       const internal =
@@ -56,7 +62,7 @@ function NotificationItem({ item, markRead }) {
         INTERNAL_DOMAINS.includes(url.origin);
       if (internal) {
         const path = url.pathname + url.search;
-        navigate(routeExists(path) ? path : "/", { replace: true });
+        navigate(routeExists(url.pathname) ? path : "/", { replace: true });
         return;
       }
       if (isApp) {
