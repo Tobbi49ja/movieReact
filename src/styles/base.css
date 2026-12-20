@@ -1,27 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=Bungee+Spice&family=New+Rocker&family=Poppins:wght@400;600;700&display=swap");
 
-@font-face {
-  font-family: "Satoshi";
-  src: url("/fonts/Satoshi-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Satoshi";
-  src: url("/fonts/Satoshi-Medium.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Satoshi";
-  src: url("/fonts/Satoshi-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   --sidebar-w: 220px;
 }
@@ -30,8 +8,8 @@
 }
 
 html[data-app="true"] {
-  --app-font-heading: 'Satoshi', 'Inter Variable', system-ui, sans-serif;
-  --app-font-body: 'Inter Variable', system-ui, sans-serif;
+  --app-font-heading: 'Inter Variable', Inter, system-ui, sans-serif;
+  --app-font-body: 'Inter Variable', Inter, system-ui, sans-serif;
   --app-bg: #0a0a0c;
   --app-surface: #141418;
   --app-surface-2: #1c1c22;
@@ -75,32 +53,43 @@ html[data-app="true"] body {
 }
 
 /* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+@media (min-width: 768px) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0a0a0a;
+    border-radius: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #e50914, #8000ff, #00ffff);
+    border-radius: 10px;
+    box-shadow: 0 0 var(--scroll-glow, 10px) rgba(255, 0, 79, 0.5);
+    transition: all 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 calc(var(--scroll-glow, 10px) * 1.5) rgba(255, 0, 79, 0.8);
+  }
+
+  /* Firefox fallback */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #e50914 #0a0a0a;
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: #0a0a0a;
-  border-radius: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #e50914, #8000ff, #00ffff);
-  border-radius: 10px;
-  box-shadow: 0 0 var(--scroll-glow, 10px) rgba(255, 0, 79, 0.5);
-  transition: all 0.2s ease;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  transform: scale(1.05);
-  box-shadow: 0 0 calc(var(--scroll-glow, 10px) * 1.5) rgba(255, 0, 79, 0.8);
-}
-
-/* Firefox fallback */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #e50914 #0a0a0a;
+@media (max-width: 767px) {
+  html, body {
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar, body::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Screen-reader only utility */

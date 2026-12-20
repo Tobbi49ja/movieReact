@@ -293,19 +293,16 @@
   display: flex;
   flex-wrap: nowrap;
   gap: 0.25rem;
-  overflow-x: auto;
+  overflow: hidden;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  scroll-snap-type: x proximity;
+  scroll-snap-type: none;
   padding-bottom: env(safe-area-inset-bottom);
 }
 .bottom-nav::-webkit-scrollbar { display: none; }
 .bottom-nav > * {
   flex: 0 0 auto;
-  min-width: 64px;
   min-height: 48px;
-  scroll-snap-align: start;
   white-space: nowrap;
 }
 .bottom-tab {
@@ -365,6 +362,41 @@
   }
   .bottom-nav {
     display: flex;
+    gap: 0;
+    overflow: hidden;
+    scroll-snap-type: none;
+  }
+  .bottom-nav > * {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 6px 2px;
+  }
+  .bottom-tab {
+    min-width: 0;
+    padding: 6px 2px;
+    font-size: 0.6rem;
+  }
+  .bottom-tab span {
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .bottom-nav > .bottom-mode-toggle {
+    margin: 0;
+    padding: 1px;
+    gap: 0;
+    box-sizing: border-box;
+  }
+  .bottom-nav > .bottom-mode-toggle button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 6px 0;
+    font-size: 0.65rem;
+  }
+  .bottom-nav > .bottom-mode-toggle .mode-label {
+    display: none;
   }
   .app-with-sidebar {
     padding-bottom: calc(60px + env(safe-area-inset-bottom));

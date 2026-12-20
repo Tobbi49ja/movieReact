@@ -42,10 +42,12 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 import SEOHelmet from "./components/seo/SEOHelmet";
 
 import UpdateOverlay from "./components/UpdateOverlay";
+import UpdateMarquee from "./components/UpdateMarquee";
 import AppNetworkBanner from "./components/AppNetworkBanner";
 import AppBackButton from "./components/AppBackButton";
 import BottomNav from './components/BottomNav';
 import AppPageTransition from "./components/AppPageTransition";
+import { isApp } from "./lib/platform";
 import './styles/sidebar.css';
 
 function App() {
@@ -73,7 +75,7 @@ function App() {
 
         <main className="app-with-sidebar">
           <AppBackButton />
-          <UpdateOverlay />
+          {isApp ? <UpdateOverlay /> : <UpdateMarquee />}
           <AppNetworkBanner />
           <Suspense fallback={<div style={{minHeight:'60vh',display:'flex',alignItems:'center',justifyContent:'center',color:'#aaa'}}>Loading...</div>}>
 <ErrorBoundary>
