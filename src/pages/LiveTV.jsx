@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import SEOHelmet from "../components/seo/SEOHelmet";
 import useSearchHistory from "../hooks/useSearchHistory";
 import * as recentSearches from "../lib/recentSearches";
+import { isApp } from "../lib/platform";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL || "https://moviereact-zzye.onrender.com";
@@ -43,6 +44,7 @@ export default function LiveTV() {
   const [videoLoading, setVideoLoading] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [recentChips, setRecentChips] = useState(() => recentSearches.getRecent(LIVE_RECENT_KEY));
+  const [showAppNotice, setShowAppNotice] = useState(true);
 
   const isAppUI = typeof document !== "undefined" && document.documentElement.dataset.app === "true";
 
@@ -437,6 +439,28 @@ export default function LiveTV() {
 
       <h1 className="livetv-title">Live TV</h1>
       <p className="livetv-subtitle">Free live channels, updated daily.</p>
+
+      {!isApp && showAppNotice && (
+        <div className="livetv-app-notice">
+          <p>Live TV works better in the Tobbihub app. Smoother streams and fewer interruptions.</p>
+          <a
+            className="livetv-app-notice-link"
+            href="https://moviereact-zzye.onrender.com/app/tobbihub.apk"
+            download
+            rel="noopener"
+          >
+            Get the app
+          </a>
+          <button
+            type="button"
+            className="livetv-app-notice-close"
+            aria-label="Close app notice"
+            onClick={() => setShowAppNotice(false)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {languages.length > 0 && (
         <select className="livetv-lang" value={language}
