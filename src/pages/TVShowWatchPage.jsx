@@ -29,6 +29,7 @@ import MovieCard from "../components/MovieCard";
 import DownloadSheet from "../components/DownloadSheet";
 import ProviderPlayer from "../components/ProviderPlayer";
 import useDownloads from "../hooks/useDownloads";
+import { play } from "../lib/downloader";
 import { isApp, NATIVE_POPUP_GUARD } from "../lib/platform";
 import { PROVIDER_SOURCES, getDownloadProviderId, buildProviderEmbedUrl } from "../lib/providerUrls";
 import { resolveForProvider } from "../lib/resolver";
@@ -53,7 +54,6 @@ export default function TVShowWatchPage() {
   const [trailerKey, setTrailerKey] = useState(null);
   const [showTrailer, setShowTrailer] = useState(false);
   const [showEpisodePanel, setShowEpisodePanel] = useState(false);
-  const [useOfflinePlay, setUseOfflinePlay] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showLoading, setShowLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -65,9 +65,6 @@ export default function TVShowWatchPage() {
   const [deviceType, setDeviceType] = useState("");
   const [activeSource, setActiveSource] = useState(0);
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
-  useEffect(() => {
-    setUseOfflinePlay(false);
-  }, [selectedSeason, selectedEpisode?.episode_number]);
   const [autoNextCountdown, setAutoNextCountdown] = useState(null);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [similarShows, setSimilarShows] = useState([]);
@@ -86,35 +83,7 @@ export default function TVShowWatchPage() {
   const playerWrapRef = useRef(null);
   const commentsSectionRef = useRef(null);
   const foundStreamsRef = useRef([]);
-  const offlineFallbackTimerRef = useRef(null);
   const [commentsInView, setCommentsInView] = useState(false);
-
-  const clearOfflineFallbackTimer = () => {
-    if (offlineFallbackTimerRef.current) {
-      clearTimeout(offlineFallbackTimerRef.current);
-      offlineFallbackTimerRef.current = null;
-    }
-  };
-
-  const handleOfflineFallback = () => {
-    clearOfflineFallbackTimer();
-    setUseOfflinePlay(false);
-    toast("Downloaded file can't be played. Streaming instead.");
-  };
-
-  const startOfflineFallbackTimer = () => {
-    clearOfflineFallbackTimer();
-    offlineFallbackTimerRef.current = setTimeout(handleOfflineFallback, 6000);
-  };
-
-  useEffect(() => {
-    if (!useOfflinePlay) {
-      clearOfflineFallbackTimer();
-      return undefined;
-    }
-    startOfflineFallbackTimer();
-    return clearOfflineFallbackTimer;
-  }, [useOfflinePlay]);
 
   const inView = useInView(commentsSectionRef, { rootMargin: "300px" });
   const { enabled: dataSaver } = useDataSaver();
@@ -131,6 +100,16 @@ export default function TVShowWatchPage() {
         Boolean(item.path)
       ) || null;
   const localMediaSrc = isApp && localDownload?.path ? Capacitor.convertFileSrc(localDownload.path) : "";
+
+  const handlePlayDownloaded = async () => {
+    if (!localDownload?.path) return;
+    try {
+      await play(localDownload.path);
+    } catch (e) {
+      console.log("PLAY error", JSON.stringify(e), e && e.message);
+      toast("Couldn't open the downloaded file.");
+    }
+  };
   useEffect(() => { setCommentsInView(inView); }, [inView]);
 
   // -----------------------------
@@ -699,12 +678,12 @@ export default function TVShowWatchPage() {
         )}
 
         <div className="video-container">
-          {localMediaSrc && !useOfflinePlay && (
+          {localMediaSrc && (
             <button
               type="button"
               className="fullscreen-btn"
               style={{ marginBottom: "0.75rem" }}
-              onClick={() => setUseOfflinePlay(true)}
+              onClick={handlePlayDownloaded}
             >
               Play downloaded copy
             </button>
@@ -723,22 +702,7 @@ export default function TVShowWatchPage() {
               background: isImmersive ? "#000" : undefined,
             }}
           >
-            {localMediaSrc && useOfflinePlay ? (
-              <video
-                key={localMediaSrc}
-                src={localMediaSrc}
-                controls
-                playsInline
-                onError={() => {
-                  handleOfflineFallback();
-                }}
-                onPlaying={clearOfflineFallbackTimer}
-                onLoadedData={clearOfflineFallbackTimer}
-                onStalled={startOfflineFallbackTimer}
-                onAbort={startOfflineFallbackTimer}
-                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', background: '#000' }}
-              />
-            ) : !iframeLoaded ? (
+            {!iframeLoaded ? (
               <button
                 onClick={() => setIframeLoaded(true)}
                 style={{
