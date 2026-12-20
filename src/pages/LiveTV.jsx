@@ -44,7 +44,7 @@ export default function LiveTV() {
   const [videoLoading, setVideoLoading] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [recentChips, setRecentChips] = useState(() => recentSearches.getRecent(LIVE_RECENT_KEY));
-  const [showAppNotice, setShowAppNotice] = useState(true);
+  const [showAppOverlay, setShowAppOverlay] = useState(false);
 
   const isAppUI = typeof document !== "undefined" && document.documentElement.dataset.app === "true";
 
@@ -440,28 +440,6 @@ export default function LiveTV() {
       <h1 className="livetv-title">Live TV</h1>
       <p className="livetv-subtitle">Free live channels, updated daily.</p>
 
-      {!isApp && showAppNotice && (
-        <div className="livetv-app-notice">
-          <p>Live TV works better in the Tobbihub app. Smoother streams and fewer interruptions.</p>
-          <a
-            className="livetv-app-notice-link"
-            href="https://moviereact-zzye.onrender.com/app/tobbihub.apk"
-            download
-            rel="noopener"
-          >
-            Get the app
-          </a>
-          <button
-            type="button"
-            className="livetv-app-notice-close"
-            aria-label="Close app notice"
-            onClick={() => setShowAppNotice(false)}
-          >
-            ×
-          </button>
-        </div>
-      )}
-
       {languages.length > 0 && (
         <select className="livetv-lang" value={language}
           onChange={(e) => { const v = e.target.value; setLanguage(v); try { localStorage.setItem("tb_livetv_lang", v); } catch {} }}>
@@ -567,12 +545,23 @@ export default function LiveTV() {
       ) : (
         <div className="livetv-grid">
           {visibleChannels.map((ch, i) => (
-            <div key={`${ch.name}-${i}`} className="channel-card" onClick={() => { const q = searchTerm.trim(); if (q.length >= 2) { addRecent(q); setRecentChips(recentSearches.addRecent(LIVE_RECENT_KEY, q)); } setActiveChannel(ch); }}>
+            <div key={`${ch.name}-${i}`} className="channel-card" onClick={() => { if (!isApp) { setShowAppOverlay(true); return; } const q = searchTerm.trim(); if (q.length >= 2) { addRecent(q); setRecentChips(recentSearches.addRecent(LIVE_RECENT_KEY, q)); } setActiveChannel(ch); }}>
               <img src={ch.logo} alt={ch.name} onError={(e) => (e.target.style.display = "none")} />
               <span>{ch.name}</span>
               <span className="live-badge">🔴 LIVE</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {!isApp && showAppOverlay && (
+        <div className="livetv-app-overlay" role="presentation" onClick={() => setShowAppOverlay(false)}>
+          <div className="livetv-app-overlay-card" role="dialog" aria-modal="true" aria-labelledby="livetv-app-overlay-title" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="livetv-app-overlay-close" aria-label="Close" onClick={() => setShowAppOverlay(false)}>×</button>
+            <p id="livetv-app-overlay-title">Live TV works best on the app. Get the Tobbihub app to watch.</p>
+            <a className="livetv-app-overlay-link" href="https://moviereact-zzye.onrender.com/app/tobbihub.apk" download rel="noopener">Get the app</a>
+            <button type="button" className="livetv-app-overlay-close-text" onClick={() => setShowAppOverlay(false)}>Close</button>
+          </div>
         </div>
       )}
 
