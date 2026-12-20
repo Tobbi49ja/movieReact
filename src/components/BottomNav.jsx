@@ -75,7 +75,7 @@ function LegacyBottomNav() {
         style={{ background: "transparent", border: "none" }}
       >
         {dataSaver ? <FiWifiOff /> : <FiWifi />}
-        <span>Saver</span>
+        <span>Data Saver</span>
       </button>
 
       {/* Mode toggle pill — reuses setMode from useContentMode() */}
@@ -86,8 +86,7 @@ function LegacyBottomNav() {
           aria-label="Hollywood mode"
           title="Hollywood"
         >
-          <span aria-hidden="true">🇺🇸</span>
-          <span className="mode-label">Hollywood</span>
+          🇺🇸 Hollywood
         </button>
         <button
           onClick={() => setMode("nollywood")}
@@ -95,8 +94,7 @@ function LegacyBottomNav() {
           aria-label="Nollywood mode"
           title="Nollywood"
         >
-          <span aria-hidden="true">🇳🇬</span>
-          <span className="mode-label">Nollywood</span>
+          🇳🇬 Nollywood
         </button>
       </div>
     </nav>
