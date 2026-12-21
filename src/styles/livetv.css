@@ -105,6 +105,62 @@
   max-width: 1400px;
   margin: 0 auto;
 }
+.livetv-app-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.85);
+  padding: 16px;
+  box-sizing: border-box;
+}
+.livetv-app-overlay-card {
+  position: relative;
+  width: calc(100% - 32px);
+  max-width: 360px;
+  box-sizing: border-box;
+  padding: 20px;
+  background: #141418;
+  border: 1px solid #e50914;
+  border-radius: 14px;
+  text-align: center;
+  color: #fff;
+}
+.livetv-app-overlay-card p {
+  margin: 8px 0 18px;
+  line-height: 1.4;
+}
+.livetv-app-overlay-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: #aaa;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.livetv-app-overlay-link {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #e50914;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 700;
+}
+.livetv-app-overlay-close-text {
+  margin-left: 10px;
+  padding: 10px 12px;
+  border: 1px solid #555;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
 .livetv-player-wrapper {
   margin-bottom: 24px;
   background: #0a0a0a;
