@@ -6,6 +6,8 @@ import "swiper/css/navigation";
 import "swiper/css/effect-fade";
 import { tmdbImg, tmdbImgSrcSetForDataSaver, tmdbImgForDataSaver } from "../utils/tmdb";
 import { useDataSaver } from "../utils/dataSaver";
+import SkeletonPosterCard from "./SkeletonPosterCard";
+import { isApp } from "../lib/platform";
 
 export default function Hero({ type = "movie", accent = "var(--accent)" }) {
   const swiperRef = useRef(null);
@@ -67,10 +69,16 @@ export default function Hero({ type = "movie", accent = "var(--accent)" }) {
   if (loading) {
     return (
       <section className="hero-slider">
-        <div className="loading-spinner">
-          <div className="spinner"></div>
-          <p>Loading movies...</p>
-        </div>
+        {isApp ? (
+          <div className="loading-spinner">
+            <div className="spinner"></div>
+            <p>Loading movies...</p>
+          </div>
+        ) : (
+          <div className="hero-skeleton-grid">
+            {[...Array(5)].map((_, i) => <SkeletonPosterCard key={i} />)}
+          </div>
+        )}
       </section>
     );
   }

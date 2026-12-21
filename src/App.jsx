@@ -47,6 +47,7 @@ import AppNetworkBanner from "./components/AppNetworkBanner";
 import AppBackButton from "./components/AppBackButton";
 import BottomNav from './components/BottomNav';
 import AppPageTransition from "./components/AppPageTransition";
+import SkeletonPosterCard from "./components/SkeletonPosterCard";
 import { isApp } from "./lib/platform";
 import './styles/sidebar.css';
 
@@ -77,7 +78,17 @@ function App() {
           <AppBackButton />
           {isApp ? <UpdateOverlay /> : <UpdateMarquee />}
           <AppNetworkBanner />
-          <Suspense fallback={<div style={{minHeight:'60vh',display:'flex',alignItems:'center',justifyContent:'center',color:'#aaa'}}>Loading...</div>}>
+          <Suspense fallback={
+            isApp ? (
+              <div style={{minHeight:'60vh',display:'flex',alignItems:'center',justifyContent:'center',color:'#aaa'}}>Loading...</div>
+            ) : (
+              <div className="skeleton-loading">
+                <div className="skeleton-grid">
+                  {[...Array(6)].map((_, i) => <SkeletonPosterCard key={i} />)}
+                </div>
+              </div>
+            )
+          }>
 <ErrorBoundary>
           <AppPageTransition>
           <Routes>

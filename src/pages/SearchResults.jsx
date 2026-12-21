@@ -9,6 +9,8 @@ import useMovieSuggest from "../hooks/useMovieSuggest";
 import useSearchHistory from "../hooks/useSearchHistory";
 import { addRecent as addAppRecent } from "../lib/recentSearches";
 import { parseIntent, todayISO } from "../lib/latestIntent";
+import { isApp } from "../lib/platform";
+import MovieCard from "../components/MovieCard";
 
 const TMDB_KEY = import.meta.env.VITE_TMDB_API_KEY;
 
@@ -30,6 +32,8 @@ export default function SearchResults() {
   const [inputValue, setInputValue] = useState(initialQuery);
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [trending, setTrending] = useState([]);
+  const [trendingLoading, setTrendingLoading] = useState(false);
   const [filter, setFilter] = useState("All");
   const [modeSwitching, setModeSwitching] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -233,6 +237,31 @@ export default function SearchResults() {
   const hasInput = trimmedInput.length > 0;
   const showSkeleton = loading || (hasInput && trimmedInput !== query);
 
+  // Web-only: fetch trending movies/TV when the search input is empty
+  useEffect(() => {
+    if (isApp || hasInput) return;
+    setTrendingLoading(true);
+    const controller = new AbortController();
+    fetch(`https://api.themoviedb.org/3/trending/all/week?api_key=${TMDB_KEY}&language=en-US`, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Trending fetch failed");
+        return res.json();
+      })
+      .then((data) => {
+        setTrending(Array.isArray(data?.results) ? data.results : []);
+      })
+      .catch(() => {
+        // Hide the row silently on failure
+        setTrending([]);
+      })
+      .finally(() => {
+        setTrendingLoading(false);
+      });
+    return () => controller.abort();
+  }, [isApp, hasInput, TMDB_KEY]);
+
   return (
     <main id="main-content" className="search-page pulldown2">
       <SEOHelmet
@@ -402,12 +431,83 @@ export default function SearchResults() {
         </div>
       )}
 
-      {/* Initial state */}
-      {!hasInput && (
+      {/* Initial state (app only — web shows recent + trending below) */}
+      {!hasInput && isApp && (
         <div className="search-empty">
           <p className="search-empty-title">Start typing to search</p>
           <p className="search-empty-sub">Movies, TV shows, anime — all in one place.</p>
         </div>
+      )}
+
+      {/* Web-only empty state: recent searches + trending now */}
+      {!hasInput && !isApp && (
+        <>
+          {recentItems.length > 0 && (
+            <section className="recent-searches">
+              <h2 className="recent-title">Recent searches</h2>
+              <div className="recent-chips">
+                {recentItems.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className="recent-chip"
+                    onClick={() => {
+                      addWebRecent(q);
+                      setInputValue(q);
+                      setQuery(q);
+                      setSuggestOpen(false);
+                      navigate("/search", { state: { query: q } });
+                    }}
+                  >
+                    {q}
+                    <button
+                      type="button"
+                      className="recent-remove"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeWebRecent(q);
+                      }}
+                      aria-label={`Remove ${q}`}
+                    >
+                      ×
+                    </button>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="recent-clear"
+                  onClick={clearWebRecents}
+                >
+                  Clear
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className="trending-now">
+            <h2 className="recent-title">Trending now</h2>
+            <div className="trending-row">
+              {trendingLoading
+                ? Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="trending-skeleton" />
+                  ))
+                : trending.map((item) => (
+                    <div key={item.id} className="trending-item">
+                      <MovieCard
+                        id={item.id}
+                        title={item.title || item.name}
+                        name={item.name}
+                        year={(item.release_date || item.first_air_date || "").slice(0, 4)}
+                        image={tmdbImg(item.poster_path, "w342")}
+                        imageSrcSet={tmdbImgSrcSet(item.poster_path, ["w185", "w342"])}
+                        mediaType={item.media_type || (item.title ? "movie" : "tv")}
+                        releaseDate={item.release_date || item.first_air_date}
+                      />
+                    </div>
+                  ))}
+            </div>
+          </section>
+        </>
       )}
     </main>
   );

@@ -273,6 +273,127 @@
   color: #555;
 }
 
+/* Web-only empty state: recent searches */
+.recent-searches {
+  margin: 2rem 0 1rem;
+}
+.recent-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+  margin: 0 0 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.recent-chip {
+  background: #1a1a1a;
+  border: 1px solid #2a2a2a;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.recent-chip:hover { border-color: #e50914; }
+.recent-remove {
+  background: transparent;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 4px;
+}
+.recent-remove:hover { color: #f87171; }
+.recent-clear {
+  background: transparent;
+  border: 1px solid #2a2a2a;
+  color: #aaa;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  margin-left: auto;
+}
+.recent-clear:hover { border-color: #e50914; color: #fff; }
+
+/* Web-only empty state: trending now */
+.trending-now {
+  margin: 2rem 0 1rem;
+}
+.trending-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-bottom: 8px;
+  width: 100%;
+}
+.trending-row::-webkit-scrollbar { display: none; }
+.trending-item {
+  flex: 0 0 195px;
+  scroll-snap-align: start;
+  min-width: 0;
+}
+.trending-skeleton {
+  flex: 0 0 195px;
+  height: 350px;
+  background: #1a1a1a;
+  border-radius: 10px;
+}
+
+/* Web-only skeleton poster cards (app keeps its current loading behavior) */
+html:not([data-app="true"]) .skeleton-loading {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html:not([data-app="true"]) .skeleton-grid,
+html:not([data-app="true"]) .hero-skeleton-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 1rem 0;
+  max-width: 100%;
+}
+
+html:not([data-app="true"]) .skeleton-poster-card {
+  width: 195px;
+  height: 293px;
+  background: #1a1a1a;
+  border-radius: 10px;
+  flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+html:not([data-app="true"]) .skeleton-poster-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #1a1a1a 25%, #2a2a2a 50%, #1a1a1a 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 @media (max-width: 768px) {
   .search-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

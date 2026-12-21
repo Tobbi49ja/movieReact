@@ -33,6 +33,9 @@ export default function MovieCard({
 
   const displayTitle = title || name || "Untitled";
 
+  const truncateTitle = (text, maxLength = 20) =>
+    text?.length > maxLength ? text.substring(0, maxLength) + "..." : text;
+
   // Detect the type automatically
   const type = mediaType || (title ? "movie" : "tv");
 
@@ -125,7 +128,7 @@ export default function MovieCard({
 
       <div className="title-info">
         <h3 className="movie-title" title={displayTitle}>
-          {displayTitle}
+          {isApp ? truncateTitle(displayTitle, 20) : displayTitle}
         </h3>
         <p className="movie-info">{year || "Unknown"}</p>
 
