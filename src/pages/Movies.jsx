@@ -66,6 +66,7 @@ export default function Movies() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
 
       {/* Top Rated Movies */}
@@ -80,6 +81,7 @@ export default function Movies() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
 
       {/* Upcoming Movies */}
@@ -94,6 +96,7 @@ export default function Movies() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
     </main>
   );

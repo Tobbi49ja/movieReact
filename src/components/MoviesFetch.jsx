@@ -6,7 +6,7 @@ import { cachedGet } from "../lib/apiCache";
 
 const TMDB_TTL_MS = 6 * 60 * 60 * 1000;
 
-export default function MoviesFetch({ title, apiUrl, source, modeSwitching, mode }) {
+export default function MoviesFetch({ title, apiUrl, source, modeSwitching, mode, hideTypeBadge = false }) {
   const [movies, setMovies] = useState([]);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -120,6 +120,7 @@ export default function MoviesFetch({ title, apiUrl, source, modeSwitching, mode
                 mediaType={movie.media_type || (movie.title ? "movie" : "tv")}
                 releaseDate={movie.release_date || movie.first_air_date}
                 source={source}
+                hideTypeBadge={hideTypeBadge}
               />
             ))}
           </div>

@@ -76,6 +76,7 @@ export default function Home() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
 
       <MoviesFetch
@@ -85,6 +86,7 @@ export default function Home() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
 
       <MoviesFetch
@@ -94,6 +96,7 @@ export default function Home() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
     </main>
   );

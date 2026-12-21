@@ -362,7 +362,9 @@
   }
 
   .movie-card {
-    flex-grow: 1;
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    width: auto;
   }
 
   .card {

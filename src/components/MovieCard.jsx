@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { FiBookmark } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
 import { useDataSaver } from "../utils/dataSaver";
+import { isApp } from "../lib/platform";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL ||
@@ -24,15 +25,13 @@ export default function MovieCard({
   showBookmark = true,
   source,
   releaseDate,
+  hideTypeBadge = false,
 }) {
   const { user, token } = useAuth();
   const { enabled: dataSaver } = useDataSaver();
   const [inWatchlist, setInWatchlist] = useState(false);
 
   const displayTitle = title || name || "Untitled";
-
-  const truncateTitle = (text, maxLength = 20) =>
-    text?.length > maxLength ? text.substring(0, maxLength) + "..." : text;
 
   // Detect the type automatically
   const type = mediaType || (title ? "movie" : "tv");
@@ -126,13 +125,15 @@ export default function MovieCard({
 
       <div className="title-info">
         <h3 className="movie-title" title={displayTitle}>
-          {truncateTitle(displayTitle, 20)}
+          {displayTitle}
         </h3>
         <p className="movie-info">{year || "Unknown"}</p>
 
-        <Link to={linkPath} className="movie-btn" aria-label={`Watch ${displayTitle} (${buttonLabel})`}>
-          {buttonLabel}
-        </Link>
+        {!hideTypeBadge || isApp ? (
+          <Link to={linkPath} className="movie-btn" aria-label={`Watch ${displayTitle} (${buttonLabel})`}>
+            {buttonLabel}
+          </Link>
+        ) : null}
       </div>
     </article>
   );

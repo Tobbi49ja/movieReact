@@ -69,6 +69,7 @@ export default function TvShows() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
 
       {/* Popular TV Shows */}
@@ -83,6 +84,7 @@ export default function TvShows() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
 
       {/* Top Rated TV Shows */}
@@ -97,6 +99,7 @@ export default function TvShows() {
         source={mode === "nollywood" ? "Nollywood" : undefined}
         mode={mode}
         modeSwitching={switching}
+        hideTypeBadge
       />
     </main>
   );

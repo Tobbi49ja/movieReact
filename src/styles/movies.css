@@ -102,6 +102,8 @@
 .movie-card {
   width: 195px;
   height: 350px;
+  min-width: 0;
+  max-width: 100%;
   transition: 0.5s ease;
 }
 
@@ -140,21 +142,27 @@
   height: 100%;
 }
 
-.title-info {
+html:not([data-app="true"]) .title-info {
   width: 100%;
-  height: 20%;
+  height: auto;
+  min-height: 70px;
   color: aliceblue;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.movie-title {
+/* Web-only: titles wrap to 2 lines (app styles are scoped under html[data-app="true"]) */
+html:not([data-app="true"]) .movie-title {
   padding: 3px 0 0 12px;
   text-transform: capitalize;
-  white-space: nowrap;
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 90%;
-  display: block;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-width: none;
 }
 
 .movie-info {
