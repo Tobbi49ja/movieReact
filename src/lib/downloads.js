@@ -71,7 +71,15 @@ function wireProgressListener() {
     Promise.resolve(plugin.addListener("downloadProgress", (event) => {
       if (!event || !event.id) return;
       const existing = getDownloads().find((d) => d.id === event.id);
+      if (event.stage === "Finishing") {
+        updateDownload(event.id, {
+          finalizing: true,
+          finalizePercent: Number(event.percent) || 0,
+        });
+        return;
+      }
       updateDownload(event.id, {
+        finalizing: false,
         bytesDone: Number.isFinite(event.bytesDone) ? event.bytesDone : (existing?.bytesDone ?? 0),
         totalBytes: resolveTotalBytes(event, existing) || Number(existing?.totalBytes) || 0,
       });

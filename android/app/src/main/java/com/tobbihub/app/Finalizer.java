@@ -204,59 +204,25 @@ public class Finalizer {
         }
 
         long tsLen = tsFile.length();
+        if (tsLen <= 0) {
+            throw new IllegalStateException("Incomplete: joined TS is empty");
+        }
         if (expected > 0 && tsLen != expected) {
             throw new IllegalStateException("Joined file size mismatch");
         }
 
-        File outFile = new File(dir, "movie.mp4");
-        final long REMUX_MAX = 1500L * 1024L * 1024L;
-        boolean remuxed = false;
-        if (tsLen <= REMUX_MAX) {
-            try {
-                remuxTsToMp4(tsFile, outFile, ctx);
-                if (outFile.exists() && outFile.length() > 0) {
-                    long outLen = outFile.length();
-                    if (outLen * 2 < tsLen) {
-                        outFile.delete();
-                        String mismatch = "REMUX size mismatch out=" + outLen + " in=" + tsLen;
-                        if (ctx != null) {
-                            DownloadLog.log(ctx, mismatch);
-                        } else {
-                            Log.d("Downloader", mismatch);
-                        }
-                        remuxed = false;
-                    } else {
-                        remuxed = true;
-                    }
-                }
-            } catch (Exception e) {
-                Log.d("Downloader", "TS remux failed, keeping TS: " + e.getMessage());
-            }
-        }
-        if (!remuxed) {
-            if (outFile.exists()) {
-                outFile.delete();
-            }
-            File tmpFile = new File(outFile.getAbsolutePath() + ".tmp");
-            if (tmpFile.exists()) {
-                tmpFile.delete();
-            }
-            m.status = "done";
-            m.path = tsFile.getAbsolutePath();
-            m.size = tsFile.length();
-            m.errorCode = null;
-            m.error = null;
-            m.save(dir);
-            deleteIntermediates(dir, null);
-            return;
-        }
         m.status = "done";
-        m.path = outFile.getAbsolutePath();
-        m.size = outFile.length();
+        m.path = tsFile.getAbsolutePath();
+        m.size = tsFile.length();
         m.errorCode = null;
         m.error = null;
         m.save(dir);
-        deleteIntermediates(dir, tsFile);
+        deleteIntermediates(dir, null);
+        if (ctx != null) {
+            DownloadLog.log(ctx, "TS_KEEP size=" + tsLen);
+        } else {
+            Log.d("Downloader", "TS_KEEP size=" + tsLen);
+        }
         return;
     }
 

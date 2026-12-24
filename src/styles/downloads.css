@@ -202,10 +202,56 @@ body:has(.downloads-page) footer {
   gap: 0.5rem;
 }
 
-.downloads-season-count {
+.downloads-active-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e50914;
+  display: inline-block;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .downloads-active-dot {
+    animation: none;
+  }
+}
+
+.downloads-finalizing-label {
+  font-size: 0.75rem;
   color: var(--downloads-muted);
-  font-size: 0.7rem;
-  font-weight: 500;
+  margin-bottom: 0.25rem;
+}
+
+.downloads-card-progress-finalizing {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #e50914, #ff9800, #ffe600, #00c853, #2563eb, #8000ff, #e50914);
+  background-size: 300% 100%;
+  animation: shimmer 2.2s linear infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 0% 0; }
+  100% { background-position: 300% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .downloads-card-progress-finalizing {
+    animation: none;
+  }
 }
 
 .downloads-season-chevron {

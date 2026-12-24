@@ -16,6 +16,7 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -176,7 +178,6 @@ public class DownloadEngine {
             JSONObject req = new JSONObject();
             try {
                 req.put("id", id);
-                req.put("url", manifest.path);
                 req.put("title", manifest.title);
                 req.put("poster", manifest.poster);
                 req.put("label", manifest.label);
@@ -293,11 +294,12 @@ public class DownloadEngine {
 
         String qualityUrl = req.optString("url", "");
         if (!remuxDirect && qualityUrl.isEmpty()) {
+            boolean expired = isResume;
             manifest.status = "failed";
-            manifest.errorCode = "INVALID";
-            manifest.error = "Missing quality URL";
+            manifest.errorCode = expired ? "EXPIRED" : "INVALID";
+            manifest.error = expired ? "Stream expired or access denied" : "Missing quality URL";
             manifest.save(folder);
-            notifyError(id, "INVALID", "Missing quality URL");
+            notifyError(id, manifest.errorCode, manifest.error);
             return;
         }
 
@@ -406,6 +408,12 @@ public class DownloadEngine {
         private volatile long lastSpeedBps = 0;
         private volatile String lastIoExClass = "";
         private final AtomicBoolean firstSegmentLogged = new AtomicBoolean(false);
+        private Semaphore segmentSemaphore;
+        private final AtomicInteger activePermits = new AtomicInteger(WORKER_THREADS);
+        private final AtomicInteger consecutiveSuccesses = new AtomicInteger(0);
+        private final AtomicInteger timeoutEvents = new AtomicInteger(0);
+        private final AtomicInteger timeoutFailuresSinceLastSuccess = new AtomicInteger(0);
+        private volatile long lastSuccessMs = 0;
         private long downloadStartMs = 0;
         private long lastProgressTime = 0;
         private long lastProgressBytes = 0;
@@ -610,6 +618,29 @@ public class DownloadEngine {
                 manifest.save(folder);
             }
 
+            int videoSegmentCount = parsed.segmentUrls.size();
+            int audioSegmentCount = audioSegmentUrlsRef[0] != null ? ((List<String>) audioSegmentUrlsRef[0]).size() : 0;
+            String resolution = originalReq.optString("resolution", "");
+            if (resolution.isEmpty()) {
+                JSONObject qualityObj = originalReq.optJSONObject("quality");
+                if (qualityObj != null) resolution = qualityObj.optString("resolution", "");
+            }
+            String newSig = manifest.label + "|" + resolution + "|" + videoSegmentCount + "|" + audioSegmentCount + "|" + Math.round(parsed.totalDuration);
+            boolean reset = (manifest.sig != null && !manifest.sig.equals(newSig))
+                    || (manifest.sig == null && manifest.segTotal > 0 && manifest.segTotal != videoSegmentCount);
+            if (reset) {
+                clearDownloadArtifacts(folder);
+                clearAudioFolder(new File(folder, "audio"));
+                manifest.segDone = 0;
+                manifest.audioSegDone = 0;
+                manifest.bytesDone = 0;
+                DownloadLog.log(context, "RESUME_RESET " + (manifest.sig == null ? "null" : manifest.sig) + " -> " + newSig);
+            }
+            manifest.sig = newSig;
+            manifest.segTotal = videoSegmentCount;
+            manifest.audioSegTotal = audioSegmentCount;
+            manifest.save(folder);
+
             synchronized (manifest) {
                 manifest.segDone = countSegFiles(folder, manifest.segTotal);
                 long onDisk = bytesOnDisk(folder);
@@ -623,7 +654,17 @@ public class DownloadEngine {
                 manifest.updatedAt = System.currentTimeMillis();
                 manifest.save(folder);
             }
+            if (!reset) {
+                DownloadLog.log(context, "RESUME_KEEP " + manifest.segDone + "/" + manifest.segTotal);
+            }
 
+            deletePartFiles(folder);
+            if (audioDirRef[0] != null) deletePartFiles(audioDirRef[0]);
+
+            segmentSemaphore = new Semaphore(WORKER_THREADS, true);
+            activePermits.set(WORKER_THREADS);
+            consecutiveSuccesses.set(0);
+            timeoutEvents.set(0);
             ExecutorService workers = Executors.newFixedThreadPool(WORKER_THREADS);
             List<Future<?>> futures = new ArrayList<>();
 
@@ -638,6 +679,15 @@ public class DownloadEngine {
 
             Runnable progressTask = () -> {
                 if (cancelled.get() || paused.get()) return;
+                if (!aborted.get() && !offlineGaveUp.get()) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastSuccessMs > 120000 && timeoutFailuresSinceLastSuccess.get() >= 5) {
+                        aborted.set(true);
+                        DownloadLog.log(context, "STALLED done=" + manifest.segDone + "/" + manifest.segTotal);
+                        fail("STALLED", "Source not responding");
+                        return;
+                    }
+                }
                 synchronized (manifest) {
                     long bytesDone = manifest.bytesDone;
                     int segDone = manifest.segDone;
@@ -711,6 +761,7 @@ public class DownloadEngine {
                 }
 
                 downloadStartMs = System.currentTimeMillis();
+                lastSuccessMs = downloadStartMs;
                 for (int i = 0; i < manifest.segTotal; i++) {
                     if (cancelled.get() || aborted.get()) break;
                     while (paused.get() && !cancelled.get() && !aborted.get()) {
@@ -733,8 +784,22 @@ public class DownloadEngine {
                         if (finalFile.exists()) {
                             finalFile.delete();
                         }
-                        int code = downloadWithRetries(segUrl, headers, partFile, segIndex);
-                        if (code >= 200 && code < 300 && partFile.length() > 0 && partFile.renameTo(finalFile)) {
+                        int code = 0;
+                        try {
+                            segmentSemaphore.acquire();
+                        } catch (InterruptedException ignored) {
+                            return;
+                        }
+                        try {
+                            code = downloadWithRetries(segUrl, headers, partFile, segIndex);
+                        } finally {
+                            segmentSemaphore.release();
+                        }
+                        int events = timeoutEvents.getAndSet(0);
+                        for (int k = 0; k < events; k++) {
+                            reducePermit();
+                        }
+                        if (code >= 200 && code < 300 && finalizeSegment(partFile, finalFile)) {
                             synchronized (manifest) {
                                 failedSegs.remove(segIndex);
                                 manifest.segDone++;
@@ -742,9 +807,13 @@ public class DownloadEngine {
                                 manifest.updatedAt = System.currentTimeMillis();
                                 onSegCompleted(manifest.segDone, manifest.segTotal);
                             }
+                            maybeRestorePermit();
+                            lastSuccessMs = System.currentTimeMillis();
+                            timeoutFailuresSinceLastSuccess.set(0);
                         } else if (code == 0) {
                             if (!cancelled.get() && !aborted.get()) failedSegs.add(segIndex);
                             partFile.delete();
+                            if (events > 0) timeoutFailuresSinceLastSuccess.incrementAndGet();
                         } else if (code == 401 || code == 403 || code == 410) {
                             consecutiveAuthErrors.incrementAndGet();
                             partFile.delete();
@@ -780,8 +849,22 @@ public class DownloadEngine {
                             if (finalFile.exists()) {
                                 finalFile.delete();
                             }
-                            int code = downloadWithRetries(segUrl, headers, partFile, segIndex);
-                            if (code >= 200 && code < 300 && partFile.length() > 0 && partFile.renameTo(finalFile)) {
+                            int code = 0;
+                            try {
+                                segmentSemaphore.acquire();
+                            } catch (InterruptedException ignored) {
+                                return;
+                            }
+                            try {
+                                code = downloadWithRetries(segUrl, headers, partFile, segIndex);
+                            } finally {
+                                segmentSemaphore.release();
+                            }
+                            int events = timeoutEvents.getAndSet(0);
+                            for (int k = 0; k < events; k++) {
+                                reducePermit();
+                            }
+                            if (code >= 200 && code < 300 && finalizeSegment(partFile, finalFile)) {
                                 synchronized (manifest) {
                                     failedSegs.remove(-(segIndex + 1));
                                     manifest.audioSegDone++;
@@ -789,9 +872,13 @@ public class DownloadEngine {
                                     manifest.updatedAt = System.currentTimeMillis();
                                     onSegCompleted(manifest.segDone + manifest.audioSegDone, manifest.segTotal + manifest.audioSegTotal);
                                 }
+                                maybeRestorePermit();
+                                lastSuccessMs = System.currentTimeMillis();
+                                timeoutFailuresSinceLastSuccess.set(0);
                             } else if (code == 0) {
                                 if (!cancelled.get() && !aborted.get()) failedSegs.add(-(segIndex + 1));
                                 partFile.delete();
+                                if (events > 0) timeoutFailuresSinceLastSuccess.incrementAndGet();
                             } else if (code == 401 || code == 403 || code == 410) {
                                 consecutiveAuthErrors.incrementAndGet();
                                 partFile.delete();
@@ -950,7 +1037,8 @@ public class DownloadEngine {
                     if (code >= 200 && code < 300) {
                         long written = dest.length();
                         long expected = contentLength.get();
-                        if (written > 0 && (expected <= 0 || written == expected)) {
+                        boolean complete = expected >= 0 ? (written == expected && written > 0) : written > 0;
+                        if (complete) {
                             consecutiveAuthErrors.set(0);
                             if (segIndex >= 0 && firstSegmentLogged.compareAndSet(false, true)) {
                                 Log.d("Downloader", "SEG first ok idx=" + segIndex + " bytes=" + bytes.get() + " ms=" + (System.currentTimeMillis() - downloadStartMs));
@@ -993,6 +1081,9 @@ public class DownloadEngine {
                          continue;
                      }
                      if (segIndex >= 0 && !aborted.get()) Log.d("Downloader", "SEG error idx=" + segIndex + " attempt=" + attempt + " " + e.getClass().getSimpleName() + " " + e.getMessage());
+                     if (e instanceof SocketTimeoutException && segIndex >= 0) {
+                         timeoutEvents.incrementAndGet();
+                     }
                      if (attempt < MAX_RETRIES) {
                          sleepUnlessStopped(RETRY_DELAYS_MS[attempt]);
                      }
@@ -1000,6 +1091,39 @@ public class DownloadEngine {
              }
             DownloadLog.log(context, "return 0 retries exhausted");
             return 0;
+        }
+
+        private void reducePermit() {
+            while (true) {
+                int current = activePermits.get();
+                if (current <= 1) return;
+                if (activePermits.compareAndSet(current, current - 1)) {
+                    try {
+                        segmentSemaphore.acquire();
+                    } catch (InterruptedException ignored) {
+                        return;
+                    }
+                    consecutiveSuccesses.set(0);
+                    DownloadLog.log(context, "ADAPT permits=" + activePermits.get());
+                    return;
+                }
+            }
+        }
+
+        private void maybeRestorePermit() {
+            int s = consecutiveSuccesses.incrementAndGet();
+            if (s >= 10) {
+                consecutiveSuccesses.set(0);
+                while (true) {
+                    int current = activePermits.get();
+                    if (current >= WORKER_THREADS) return;
+                    if (activePermits.compareAndSet(current, current + 1)) {
+                        segmentSemaphore.release();
+                        DownloadLog.log(context, "ADAPT permits=" + activePermits.get());
+                        return;
+                    }
+                }
+            }
         }
 
         private int countMissingSegments(File[] audioDirRef) {
@@ -1069,13 +1193,50 @@ public class DownloadEngine {
             File partFile = new File(dir, String.format("seg_%05d.seg.part", index));
             File finalFile = new File(dir, String.format("seg_%05d.seg", index));
             int code = downloadWithRetries(url, headers, partFile, index);
-            if (code >= 200 && code < 300 && partFile.length() > 0 && partFile.renameTo(finalFile)) {
+            if (code >= 200 && code < 300 && finalizeSegment(partFile, finalFile)) {
                 failedSegs.remove(index);
                 failedSegs.remove(-(index + 1));
                 return true;
             }
             partFile.delete();
             return false;
+        }
+
+        private void clearDownloadArtifacts(File dir) {
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                String name = f.getName();
+                boolean segment = name.startsWith("seg_") && (name.endsWith(".seg") || name.endsWith(".seg.part"));
+                if (segment || name.equals("init.mp4") || name.equals("audio.mp4")) f.delete();
+            }
+        }
+
+        private void clearAudioFolder(File dir) {
+            if (dir == null || !dir.exists()) return;
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                if (f.isDirectory()) deleteFolder(f);
+                else f.delete();
+            }
+        }
+
+        private boolean finalizeSegment(File partFile, File finalFile) {
+            if (partFile == null || finalFile == null) return false;
+            if (!partFile.exists() || partFile.length() <= 0) return false;
+            return partFile.renameTo(finalFile);
+        }
+
+        private void deletePartFiles(File dir) {
+            if (dir == null || !dir.exists()) return;
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                String name = f.getName();
+                if (name.startsWith("seg_") && name.endsWith(".seg.part")) f.delete();
+            }
         }
 
         private int countSegFiles(File dir, int total) {

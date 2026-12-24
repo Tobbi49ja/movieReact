@@ -1,9 +1,10 @@
 import { FiDownload, FiInbox, FiPause, FiPlay, FiTrash2, FiChevronDown } from "react-icons/fi";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import SEOHelmet from "../components/seo/SEOHelmet";
+import DownloadSheet from "../components/DownloadSheet";
 import useDownloads from "../hooks/useDownloads";
-import { pause, resume, play, exportFile, onExportProgress } from "../lib/downloader";
-import { deleteDownloadWithFile } from "../lib/downloads";
+import { pause, resume, play, exportFile, onExportProgress, start } from "../lib/downloader";
+import { addDownload, deleteDownloadWithFile } from "../lib/downloads";
 import { resolveForProvider } from "../lib/resolver";
 import "../styles/downloads.css";
 
@@ -57,6 +58,7 @@ const FRIENDLY = {
   MUX_FAILED: "Failed to process the downloaded file.",
   FINALIZE_UNSUPPORTED: "Unable to finalize this download format.",
   EXPIRED: "Download link expired.",
+  STALLED: "This source isn't responding. Try another provider or quality.",
 };
 
 function friendlyError(code, fallback) {
@@ -86,6 +88,13 @@ export default function DownloadsPage() {
   const [toast, setToast] = useState("");
   const [exportBusy, setExportBusy] = useState({});
   const [collapsed, setCollapsed] = useState({});
+  const [refreshing, setRefreshing] = useState({});
+  const inProgressRef = useRef({});
+  const autoTriedRef = useRef({});
+  const [sheetDownload, setSheetDownload] = useState(null);
+  const sheetOpenForRef = useRef(null);
+  const sheetOpenIdsRef = useRef(new Set());
+  // Only false marks a season as expanded; missing keys default to collapsed.
 
   const handlePlay = async (download) => {
     try {
@@ -110,8 +119,11 @@ export default function DownloadsPage() {
           setExportBusy((prev) => ({ ...prev, [download.id]: d.percent ?? d.progress ?? 0 }));
         }
       });
-      await exportFile(download.path, download.title);
-      alert("Saved to Movies/Tobbihub");
+      await exportFile(download.path, download.title, { type: download.type, season: download.season, episode: download.episode });
+      const isEpisode = download.season != null && download.episode != null;
+      alert(isEpisode
+        ? `Saved to Movies/Tobbihub/${download.title}/Season ${download.season}`
+        : "Saved to Movies/Tobbihub");
     } catch (e) {
       const code = e?.code || e?.message;
       if (code === "EXPORT_UNSUPPORTED") alert("Export needs Android 10 or newer.");
@@ -130,6 +142,10 @@ export default function DownloadsPage() {
   };
 
   const handleTogglePause = async (download) => {
+    if (download.status === "failed") {
+      await refreshAndResume(download);
+      return;
+    }
     const canPause = ["queued", "downloading"].includes(download.status);
     if (canPause) pause(download.id);
     else {
@@ -146,25 +162,128 @@ export default function DownloadsPage() {
     await deleteDownloadWithFile(id);
   };
 
-  const handleRetryExpired = async (download) => {
+  const handleTryAnotherProvider = async (download) => {
+    sheetOpenForRef.current = download;
+    sheetOpenIdsRef.current = new Set(downloads.map((d) => d.id));
+    setSheetDownload(download);
+  };
+
+  const startFreshDownload = async (download, quality, result) => {
+    const headers = result?.headers || {};
+    const h = (n) => { const k = Object.keys(headers).find((x) => x.toLowerCase() === n); return k ? headers[k] : ""; };
+    const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(16)}`;
+    const providerId = result?.providerId || download.providerId || download.provider;
+    await start({
+      ...quality,
+      referer: h("referer") || h("referrer"),
+      userAgent: h("user-agent"),
+      cookie: h("cookie"),
+      bandwidth: quality.bandwidth ?? quality.avgBandwidth ?? 0,
+      initUrl: quality.initUrl || "",
+      id,
+      tmdbId: download.tmdbId ?? null,
+      season: download.season ?? null,
+      episode: download.episode ?? null,
+      title: download.title || "Download",
+      poster: download.poster || "",
+      label: quality.label || "",
+      estBytes: quality.estBytes,
+      quality,
+      headers,
+      providerId,
+      embedUrl: result?.embedUrl || "",
+    });
+    addDownload({
+      id,
+      tmdbId: download.tmdbId ?? null,
+      type: download.type || "movie",
+      season: download.season ?? null,
+      episode: download.episode ?? null,
+      title: download.title || "Download",
+      poster: download.poster || "",
+      quality: quality.label || quality.quality || "",
+      status: "queued",
+      progress: 0,
+      providerId,
+      embedUrl: result?.embedUrl || "",
+    });
+  };
+
+  const refreshAndResume = async (download) => {
+    if (inProgressRef.current[download.id]) return;
+    inProgressRef.current[download.id] = true;
+    setRefreshing((prev) => ({ ...prev, [download.id]: true }));
     try {
-      const result = await resolveForProvider(download.providerId || download.provider, {
-        tmdbId: download.tmdbId,
-        type: download.type || "movie",
-        season: download.season,
-        episode: download.episode,
-      });
-      const qualities = Array.isArray(result?.qualities) ? result.qualities : [];
-      const quality = qualities.find((q) => (q.label || q.quality) === download.quality) || qualities[0];
-      if (!quality) throw new Error("No matching quality found.");
-      await resume(download.id, { quality, headers: result?.headers || {} });
+      const delays = [2000, 5000, 10000];
+      let lastError = null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          const result = await resolveForProvider(download.providerId || download.provider, {
+            tmdbId: download.tmdbId,
+            type: download.type || "movie",
+            season: download.season,
+            episode: download.episode,
+          });
+          const qualities = Array.isArray(result?.qualities) ? result.qualities : [];
+          const quality = qualities.find((q) => q.label === download.quality);
+          if (!quality) {
+            const first = qualities[0];
+            if (!first) throw new Error("No matching quality found.");
+            const message = `That quality isn't available right now. Restart this download in ${first.label}? Progress so far will be discarded.`;
+            if (!window.confirm(message)) throw new Error("cancelled");
+            await cancel(download.id);
+            await startFreshDownload(download, first, result);
+            return;
+          }
+          await resume(download.id, { quality, headers: result?.headers || {} });
+          return;
+        } catch (e) {
+          lastError = e;
+          if (e?.message === "cancelled") throw e;
+          if (attempt < 3) await new Promise((r) => setTimeout(r, delays[attempt]));
+        }
+      }
+      throw lastError || new Error("failed");
     } catch (e) {
-      alert(e?.message || "Retry failed.");
+      if (e?.message !== "cancelled") {
+        setToast("Couldn't get a fresh link. Try again in a minute.");
+        setTimeout(() => setToast(""), 4000);
+      }
+    } finally {
+      delete inProgressRef.current[download.id];
+      setRefreshing((prev) => {
+        const next = { ...prev };
+        delete next[download.id];
+        return next;
+      });
     }
   };
 
+  useEffect(() => {
+    for (const d of downloads) {
+      if (d.status === "downloading" || d.status === "done") {
+        delete autoTriedRef.current[d.id];
+      }
+      if (d.status === "failed" && d.errorCode === "EXPIRED" && navigator.onLine && !autoTriedRef.current[d.id]) {
+        autoTriedRef.current[d.id] = true;
+        refreshAndResume(d);
+      }
+    }
+  }, [downloads]);
+
+  useEffect(() => {
+    const handler = () => {
+      for (const d of downloads) {
+        if (d.status === "failed" && d.errorCode === "EXPIRED" && !inProgressRef.current[d.id]) {
+          refreshAndResume(d);
+        }
+      }
+    };
+    window.addEventListener("online", handler);
+    return () => window.removeEventListener("online", handler);
+  }, [downloads]);
   const toggleCollapse = (key) => {
-    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+    setCollapsed((prev) => ({ ...prev, [key]: prev[key] === false }));
   };
 
   const grouped = useMemo(() => {
@@ -228,8 +347,9 @@ export default function DownloadsPage() {
     const seasonNum = getSeasonNumber(download);
     const episodeNum = getEpisodeNumber(download);
     const showEpisodeBadge = seasonNum !== null && episodeNum !== null;
-    const isPausable = ["queued", "downloading", "paused", "failed"].includes(download.status);
-    const showSpeed = download.status === "downloading";
+    const isFinalizing = download.status === "downloading" && (download.finalizing === true || (Number(download.progress) || 0) >= 100);
+    const isPausable = ["queued", "downloading", "paused", "failed"].includes(download.status) && !isFinalizing;
+    const showSpeed = download.status === "downloading" && !isFinalizing;
 
     return (
       <article key={download.id} className={`downloads-card ${download.status}`}>
@@ -286,9 +406,20 @@ export default function DownloadsPage() {
             </button>
           </div>
           {isActive && (
-            <div className="downloads-card-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-              <div className="downloads-card-progress-fill" style={{ width: `${progress}%` }} />
-            </div>
+            isFinalizing ? (
+              <>
+                <div className="downloads-finalizing-label">
+                  Finalizing... making it playable{Number(download.finalizePercent) > 0 ? ` ${download.finalizePercent}%` : ""}
+                </div>
+                <div className="downloads-card-progress downloads-card-progress-finalizing" role="progressbar" aria-valuenow={download.finalizePercent || 0} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="downloads-card-progress-fill" style={{ width: "100%" }} />
+                </div>
+              </>
+            ) : (
+              <div className="downloads-card-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+                <div className="downloads-card-progress-fill" style={{ width: `${progress}%` }} />
+              </div>
+            )
           )}
         </div>
 
@@ -300,7 +431,7 @@ export default function DownloadsPage() {
               {download.status === "failed" ? " • Failed" : ` • ${formatBytes(resolveSizeBytes(download))}`}
             </span>
             <span className={`downloads-card-status ${download.status}`}>
-              {formatStatus(download.status)}
+              {isFinalizing ? "Finalizing" : formatStatus(download.status)}
             </span>
           </div>
           {showSpeed && (
@@ -309,16 +440,17 @@ export default function DownloadsPage() {
               <span>{progress}%</span>
             </div>
           )}
-          {download.status === "failed" && (
-            <div className="downloads-card-error">
-              {friendlyError(download.errorCode, download.error || download.message)}
-              {download.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(download.errorCode) && (
-                <button
-                  type="button"
-                  className="downloads-retry-btn"
-                  onClick={async () => {
+            {download.status === "failed" && (
+             <div className="downloads-card-error">
+               {refreshing[download.id] ? "Refreshing link..." : friendlyError(download.errorCode, download.error || download.message)}
+               {download.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(download.errorCode) && (
+                 <button
+                   type="button"
+                   className="downloads-retry-btn"
+                   disabled={!!refreshing[download.id]}
+                   onClick={async () => {
                     try {
-                      await handleRetryExpired(download);
+                      await refreshAndResume(download);
                       return;
                     } catch {
                       // fall through to plain resume below
@@ -332,6 +464,16 @@ export default function DownloadsPage() {
                   }}
                 >
                   Retry
+                </button>
+              )}
+              {download.errorCode === "STALLED" && (
+                <button
+                  type="button"
+                  className="downloads-retry-btn"
+                  disabled={!!refreshing[download.id] || sheetDownload?.id === download.id}
+                  onClick={() => handleTryAnotherProvider(download)}
+                >
+                  Try another provider
                 </button>
               )}
             </div>
@@ -379,7 +521,8 @@ export default function DownloadsPage() {
                 {grouped.shows.map((show) =>
                   show.seasons.map((season) => {
                     const collapseKey = `${show.key}:${season.seasonNum}`;
-                    const isCollapsed = collapsed[collapseKey] === true;
+                    const isCollapsed = collapsed[collapseKey] !== false;
+                    const hasActive = season.episodes.some((ep) => ["downloading", "queued"].includes(ep.status));
                     return (
                       <div key={collapseKey} className="downloads-season-group">
                         <button
@@ -389,6 +532,7 @@ export default function DownloadsPage() {
                           aria-expanded={!isCollapsed}
                         >
                           <span className="downloads-season-title">
+                            {hasActive && <span className="downloads-active-dot" aria-label="Downloading" />}
                             {show.title} · Season {season.seasonNum}
                           </span>
                           <span className="downloads-season-count">{season.episodes.length} episode{season.episodes.length === 1 ? "" : "s"}</span>
@@ -413,7 +557,7 @@ export default function DownloadsPage() {
                                         <span className="badge-sep"> · </span>
                                         <span className="badge-part badge-episode">E{getEpisodeNumber(ep)}</span>
                                       </div>
-                                      {["queued", "downloading", "paused", "failed"].includes(ep.status) && (
+                                      {["queued", "downloading", "paused", "failed"].includes(ep.status) && !(ep.status === "downloading" && (ep.finalizing === true || (Number(ep.progress) || 0) >= 100)) && (
                                         <button
                                           type="button"
                                           className="downloads-overlay-btn downloads-overlay-btn--pause-resume"
@@ -448,9 +592,14 @@ export default function DownloadsPage() {
                                       <FiTrash2 aria-hidden="true" />
                                     </button>
                                   </div>
-                                  {["queued", "downloading", "paused"].includes(ep.status) && (
+                                  {["queued", "downloading", "paused"].includes(ep.status) && !(ep.status === "downloading" && (ep.finalizing === true || (Number(ep.progress) || 0) >= 100)) && (
                                     <div className="downloads-card-progress" role="progressbar" aria-valuenow={Math.min(Math.max(Number(ep.progress) || 0, 0), 100)} aria-valuemin={0} aria-valuemax={100}>
                                       <div className="downloads-card-progress-fill" style={{ width: `${Math.min(Math.max(Number(ep.progress) || 0, 0), 100)}%` }} />
+                                    </div>
+                                  )}
+                                  {ep.status === "downloading" && (ep.finalizing === true || (Number(ep.progress) || 0) >= 100) && (
+                                    <div className="downloads-card-progress downloads-card-progress-finalizing" role="progressbar" aria-valuenow={ep.finalizePercent || 0} aria-valuemin={0} aria-valuemax={100}>
+                                      <div className="downloads-card-progress-fill" style={{ width: "100%" }} />
                                     </div>
                                   )}
                                 </div>
@@ -463,25 +612,31 @@ export default function DownloadsPage() {
                                       {ep.status === "failed" ? " • Failed" : ` • ${formatBytes(resolveSizeBytes(ep))}`}
                                     </span>
                                     <span className={`downloads-card-status ${ep.status}`}>
-                                      {formatStatus(ep.status)}
+                                      {ep.status === "downloading" && (ep.finalizing === true || (Number(ep.progress) || 0) >= 100) ? "Finalizing" : formatStatus(ep.status)}
                                     </span>
                                   </div>
-                                  {ep.status === "downloading" && (
+                                  {ep.status === "downloading" && !(ep.finalizing === true || (Number(ep.progress) || 0) >= 100) && (
                                     <div className="downloads-card-speed">
                                       {formatSpeed(ep.speedBps) && <span>{formatSpeed(ep.speedBps)}</span>}
                                       <span>{Math.min(Math.max(Number(ep.progress) || 0, 0), 100)}%</span>
                                     </div>
                                   )}
-                                  {ep.status === "failed" && (
-                                    <div className="downloads-card-error">
-                                      {friendlyError(ep.errorCode, ep.error || ep.message)}
-                                      {ep.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(ep.errorCode) && (
-                                        <button
-                                          type="button"
-                                          className="downloads-retry-btn"
-                                          onClick={async () => {
+                                  {ep.status === "downloading" && (ep.finalizing === true || (Number(ep.progress) || 0) >= 100) && (
+                                    <div className="downloads-finalizing-label">
+                                      Finalizing... making it playable{Number(ep.finalizePercent) > 0 ? ` ${ep.finalizePercent}%` : ""}
+                                    </div>
+                                  )}
+                                   {ep.status === "failed" && (
+                                     <div className="downloads-card-error">
+                                       {refreshing[ep.id] ? "Refreshing link..." : friendlyError(ep.errorCode, ep.error || ep.message)}
+                                       {ep.errorCode && !["ENCRYPTED","LIVE","UNSUPPORTED","AUDIO_ENCRYPTED","AUDIO_LIVE","AUDIO_UNSUPPORTED","MUX_FAILED"].includes(ep.errorCode) && (
+                                         <button
+                                           type="button"
+                                           className="downloads-retry-btn"
+                                           disabled={!!refreshing[ep.id]}
+                                           onClick={async () => {
                                             try {
-                                              await handleRetryExpired(ep);
+                                              await refreshAndResume(ep);
                                               return;
                                             } catch {
                                               // fall through to plain resume below
@@ -495,6 +650,16 @@ export default function DownloadsPage() {
                                           }}
                                         >
                                           Retry
+                                        </button>
+                                      )}
+                                      {ep.errorCode === "STALLED" && (
+                                        <button
+                                          type="button"
+                                          className="downloads-retry-btn"
+                                          disabled={!!refreshing[ep.id] || sheetDownload?.id === ep.id}
+                                          onClick={() => handleTryAnotherProvider(ep)}
+                                        >
+                                          Try another provider
                                         </button>
                                       )}
                                     </div>
@@ -523,6 +688,37 @@ export default function DownloadsPage() {
         )}
       </div>
       {toast && <div className="downloads-toast" role="status">{toast}</div>}
+
+      {sheetDownload && (
+        <DownloadSheet
+          tmdbId={sheetDownload.tmdbId}
+          type={sheetDownload.type || "movie"}
+          season={sheetDownload.season}
+          episode={sheetDownload.episode}
+          title={sheetDownload.title}
+          poster={sheetDownload.poster}
+          providerId={sheetDownload.providerId}
+          onClose={() => {
+            const stalled = sheetOpenForRef.current;
+            if (!stalled) return;
+            const replacement = downloads.find(
+              (d) =>
+                d.id !== stalled.id &&
+                d.tmdbId === stalled.tmdbId &&
+                d.season === stalled.season &&
+                d.episode === stalled.episode &&
+                !sheetOpenIdsRef.current.has(d.id) &&
+                ["queued", "downloading", "paused"].includes(d.status)
+            );
+            sheetOpenForRef.current = null;
+            sheetOpenIdsRef.current = new Set();
+            setSheetDownload(null);
+            if (replacement) {
+              deleteDownloadWithFile(stalled.id);
+            }
+          }}
+        />
+      )}
     </main>
   );
 }

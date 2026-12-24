@@ -290,6 +290,9 @@ public class DownloaderPlugin extends Plugin {
     public void exportFile(PluginCall call) {
         String path = call.getString("path");
         String title = call.getString("title");
+        String type = call.getString("type");
+        Integer season = call.getInt("season");
+        Integer episode = call.getInt("episode");
 
         if (path == null || path.isEmpty()) {
             call.reject("INVALID");
@@ -332,15 +335,19 @@ public class DownloaderPlugin extends Plugin {
 
         final String finalTitle = title.trim();
         final File finalSourceFile = sourceFile;
+        final String finalType = type;
+        final Integer finalSeason = season;
+        final Integer finalEpisode = episode;
+        final boolean finalIsEpisode = finalSeason != null && finalEpisode != null && !"movie".equals(finalType);
 
         call.setKeepAlive(true);
 
         exportExecutor.execute(() -> {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    exportViaMediaStore(call, finalSourceFile, finalTitle);
+                    exportViaMediaStore(call, finalSourceFile, finalTitle, finalSeason, finalEpisode, finalIsEpisode);
                 } else {
-                    exportViaLegacy(call, finalSourceFile, finalTitle);
+                    exportViaLegacy(call, finalSourceFile, finalTitle, finalSeason, finalEpisode, finalIsEpisode);
                 }
             } catch (Exception e) {
                 DownloadLog.log(getContext(), "EXPORT FAIL " + e);
@@ -349,16 +356,25 @@ public class DownloaderPlugin extends Plugin {
         });
     }
 
-    private void exportViaMediaStore(PluginCall call, File sourceFile, String title) throws Exception {
+    private void exportViaMediaStore(PluginCall call, File sourceFile, String title, Integer season, Integer episode, boolean isEpisode) throws Exception {
         ContentResolver resolver = getContext().getContentResolver();
         String extension = getExtension(sourceFile);
         String mimeType = getMimeType(extension);
-        String displayName = sanitizeFileName(title) + extension;
+        String displayName;
+        String relativePath;
+        if (isEpisode) {
+            String base = sanitizeFolderName(title) + " - S" + String.format(Locale.US, "%02d", season) + "E" + String.format(Locale.US, "%02d", episode);
+            displayName = base + extension;
+            relativePath = "Movies/Tobbihub/" + sanitizeFolderName(title) + "/Season " + season;
+        } else {
+            displayName = sanitizeFileName(title) + extension;
+            relativePath = "Movies/Tobbihub";
+        }
 
         ContentValues values = new ContentValues();
         values.put(MediaStore.Video.Media.DISPLAY_NAME, displayName);
         values.put(MediaStore.Video.Media.MIME_TYPE, mimeType);
-        values.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Tobbihub");
+        values.put(MediaStore.Video.Media.RELATIVE_PATH, relativePath);
         values.put(MediaStore.Video.Media.IS_PENDING, 1);
 
         Uri collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
@@ -386,10 +402,12 @@ public class DownloaderPlugin extends Plugin {
 
         JSObject result = new JSObject();
         result.put("path", uri.toString());
+        result.put("season", season != null ? season : JSONObject.NULL);
+        result.put("episode", episode != null ? episode : JSONObject.NULL);
         call.resolve(result);
     }
 
-    private void exportViaLegacy(PluginCall call, File sourceFile, String title) throws Exception {
+    private void exportViaLegacy(PluginCall call, File sourceFile, String title, Integer season, Integer episode, boolean isEpisode) throws Exception {
         // Check WRITE_EXTERNAL_STORAGE permission for API 24-28
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
             if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -407,15 +425,25 @@ public class DownloaderPlugin extends Plugin {
         }
 
         String extension = getExtension(sourceFile);
-        String baseName = sanitizeFileName(title);
+        File targetDir = tobbihubDir;
+        String baseName;
+        if (isEpisode) {
+            targetDir = new File(new File(tobbihubDir, sanitizeFolderName(title)), "Season " + season);
+            if (!targetDir.exists() && !targetDir.mkdirs()) {
+                throw new IOException("Failed to create season directory");
+            }
+            baseName = sanitizeFolderName(title) + " - S" + String.format(Locale.US, "%02d", season) + "E" + String.format(Locale.US, "%02d", episode);
+        } else {
+            baseName = sanitizeFileName(title);
+        }
         String displayName = baseName + extension;
-        File targetFile = new File(tobbihubDir, displayName);
+        File targetFile = new File(targetDir, displayName);
 
         // Handle duplicate names
         int suffix = 1;
         while (targetFile.exists()) {
             displayName = baseName + " (" + suffix + ")" + extension;
-            targetFile = new File(tobbihubDir, displayName);
+            targetFile = new File(targetDir, displayName);
             suffix++;
         }
 
@@ -429,6 +457,8 @@ public class DownloaderPlugin extends Plugin {
 
         JSObject result = new JSObject();
         result.put("path", targetFile.getAbsolutePath());
+        result.put("season", season != null ? season : JSONObject.NULL);
+        result.put("episode", episode != null ? episode : JSONObject.NULL);
         call.resolve(result);
     }
 
@@ -491,6 +521,17 @@ public class DownloaderPlugin extends Plugin {
             default:
                 return "video/mp4";
         }
+    }
+
+    private String sanitizeFolderName(String name) {
+        if (name == null) return "Untitled";
+        String sanitized = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "")
+                .replaceAll("\\s+", " ")
+                .trim()
+                .replaceAll("\\.+$", "")
+                .trim();
+        if (sanitized.isEmpty()) return "Untitled";
+        return sanitized;
     }
 
     private String sanitizeFileName(String name) {

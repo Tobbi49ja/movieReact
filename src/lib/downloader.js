@@ -16,7 +16,7 @@ export const storageInfo = () => Downloader.storageInfo();
 export const networkStatus = () => Downloader.networkStatus();
 export const play = (path) => Downloader.play({ path });
 export const playStream = ({ url, title } = {}) => Downloader.playStream({ url, title });
-export const exportFile = (path, title) => Downloader.exportFile({ path, title });
+export const exportFile = (path, title, meta = {}) => Downloader.exportFile({ path, title, type: meta.type || "movie", season: meta.season ?? null, episode: meta.episode ?? null });
 export const onExportProgress = (cb) => Downloader.addListener('exportProgress', cb);
 
 export const saveSubtitle = async ({ downloadId, lang, label, content }) =>

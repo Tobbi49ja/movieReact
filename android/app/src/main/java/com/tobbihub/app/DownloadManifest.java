@@ -32,6 +32,7 @@ public class DownloadManifest {
     public String errorCode = null;
     public String error;
     public String path;
+    public String sig = null;
     public long size = 0;
     public String initUrl;
     public JSONArray subtitles = new JSONArray();
@@ -100,6 +101,7 @@ public class DownloadManifest {
             json.put("errorCode", errorCode);
             json.put("error", error);
             json.put("path", path);
+            json.put("sig", sig);
             json.put("size", size);
             json.put("initUrl", initUrl);
             json.put("subtitles", subtitles != null ? subtitles : new JSONArray());
@@ -137,6 +139,7 @@ public class DownloadManifest {
         m.errorCode = json.optString("errorCode", null);
         m.error = json.optString("error", "");
         m.path = json.optString("path", "");
+        m.sig = json.has("sig") && !json.isNull("sig") ? json.optString("sig") : null;
         m.size = json.optLong("size", 0);
         JSONArray loadedSubtitles = json.optJSONArray("subtitles");
         m.subtitles = loadedSubtitles != null ? loadedSubtitles : new JSONArray();
