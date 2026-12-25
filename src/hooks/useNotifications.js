@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { App } from "@capacitor/app";
 import { cachedGet } from "../lib/apiCache";
+import { useAuth } from "../context/AuthContext";
+import { listMine, markSeen } from "../lib/complaints";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL ||
@@ -29,6 +32,79 @@ let cachedItems = readCache();
 let seen = readSeen();
 let lastFetchAt = 0;
 const listeners = new Set();
+let complaintReplies = [];
+let complaintAccount = null;
+let complaintRequestGeneration = 0;
+let complaintFetchPromise = null;
+
+function notifyComplaintListeners() {
+  for (const cb of listeners) {
+    try {
+      cb();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function setComplaintAccount(accountId) {
+  const nextAccount = accountId || null;
+  if (complaintAccount === nextAccount) return;
+  complaintAccount = nextAccount;
+  complaintRequestGeneration += 1;
+  complaintFetchPromise = null;
+  complaintReplies = [];
+  notifyComplaintListeners();
+}
+
+async function fetchComplaintReplies(accountId) {
+  if (!accountId) {
+    setComplaintAccount(null);
+    return [];
+  }
+  if (complaintAccount !== accountId) setComplaintAccount(accountId);
+  if (complaintFetchPromise) return complaintFetchPromise;
+
+  const generation = complaintRequestGeneration;
+  const activeAccount = complaintAccount;
+  const thisPromise = (async () => {
+    try {
+      const response = await listMine();
+      if (
+        complaintAccount === activeAccount &&
+        complaintRequestGeneration === generation
+      ) {
+        complaintReplies = response.success
+          ? (Array.isArray(response.data) ? response.data : []).filter((item) => item.reply)
+          : complaintReplies;
+        notifyComplaintListeners();
+      }
+    } catch {
+      // keep current replies
+    }
+    return complaintReplies;
+  })();
+  complaintFetchPromise = thisPromise;
+  try {
+    return await thisPromise;
+  } finally {
+    if (complaintFetchPromise === thisPromise) complaintFetchPromise = null;
+  }
+}
+
+export async function markComplaintReplySeen(id) {
+  try {
+    const response = await markSeen(id);
+    if (!response.success) return response;
+    complaintReplies = complaintReplies.map((item) =>
+      item._id === id ? { ...item, userSeenReply: true } : item
+    );
+    notifyComplaintListeners();
+    return response;
+  } catch {
+    return { success: false, error: "Server error" };
+  }
+}
 
 function writeCache(value) {
   cachedItems = value;
@@ -77,12 +153,48 @@ function withUnread(items) {
 }
 
 export default function useNotifications() {
+  const { user } = useAuth();
+  const accountId = user?._id || user?.id || null;
   const [items, setItems] = useState(() =>
     cachedItems.length ? withUnread(cachedItems) : []
   );
+  const [replies, setReplies] = useState(() => complaintReplies);
   const [loading, setLoading] = useState(() => !cachedItems.length);
   const [error, setError] = useState(null);
   const fetchingRef = useRef(false);
+
+  useEffect(() => {
+    setComplaintAccount(accountId);
+  }, [accountId]);
+
+  useEffect(() => {
+    const cb = () => setReplies([...complaintReplies]);
+    listeners.add(cb);
+    cb();
+    return () => listeners.delete(cb);
+  }, []);
+
+  useEffect(() => {
+    if (accountId) void fetchComplaintReplies(accountId);
+  }, [accountId]);
+
+  useEffect(() => {
+    let mounted = true;
+    let handle;
+    (async () => {
+      try {
+        handle = await App.addListener("appStateChange", ({ isActive }) => {
+          if (isActive && mounted && accountId) void fetchComplaintReplies(accountId);
+        });
+      } catch {
+        // ignore native app-state listener failures
+      }
+    })();
+    return () => {
+      mounted = false;
+      if (handle) handle.remove();
+    };
+  }, [accountId]);
 
   const fetchItems = useCallback(async ({ force = false } = {}) => {
     const now = Date.now();
@@ -125,10 +237,13 @@ export default function useNotifications() {
   }, []);
 
   useEffect(() => {
-    const onFocus = () => fetchItems();
+    const onFocus = () => {
+      fetchItems();
+      if (accountId) void fetchComplaintReplies(accountId);
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [fetchItems]);
+  }, [fetchItems, accountId]);
 
   useEffect(() => {
     const cb = () => {
@@ -155,5 +270,25 @@ export default function useNotifications() {
     });
   }, []);
 
-  return { items, loading, error, markAllSeen, fetchItems };
+  const refreshReplies = useCallback(
+    () => (accountId ? fetchComplaintReplies(accountId) : Promise.resolve([])),
+    [accountId]
+  );
+  const markComplaintSeen = useCallback(
+    (id) => markComplaintReplySeen(id),
+    []
+  );
+  const unreadReplyCount = replies.filter((item) => !item.userSeenReply).length;
+
+  return {
+    items,
+    loading,
+    error,
+    markAllSeen,
+    fetchItems,
+    replies,
+    unreadReplyCount,
+    refreshReplies,
+    markComplaintSeen,
+  };
 }

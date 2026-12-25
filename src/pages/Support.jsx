@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import SEOHelmet from "../components/seo/SEOHelmet";
 import { useAuth } from "../context/AuthContext";
-import { create, listMine, markSeen } from "../lib/complaints";
+import { create, listMine } from "../lib/complaints";
+import { markComplaintReplySeen } from "../hooks/useNotifications";
 import "./Support.css";
 
 export default function Support() {
@@ -37,7 +38,7 @@ export default function Support() {
       .filter((item) => item.reply && !item.userSeenReply)
       .forEach(async (item) => {
         const id = item._id;
-        const response = await markSeen(id);
+        const response = await markComplaintReplySeen(id);
         if (response.success) {
           setMessages((current) =>
             current.map((currentItem) =>

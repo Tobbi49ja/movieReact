@@ -3,6 +3,7 @@ import { Navigate, useNavigate, matchPath } from "react-router-dom";
 import { Browser } from "@capacitor/browser";
 import useNotifications from "../hooks/useNotifications";
 import { isApp } from "../lib/platform";
+import { useAuth } from "../context/AuthContext";
 
 const ROUTE_PATTERNS = [
   "/", "/movies", "/tvshows", "/search", "/livetv",
@@ -101,12 +102,24 @@ function NotificationItem({ item, markRead }) {
 }
 
 export default function Notifications() {
-  const { items, loading, error, markAllSeen, fetchItems } = useNotifications();
+  const { user } = useAuth();
+  const {
+    items,
+    loading,
+    error,
+    markAllSeen,
+    fetchItems,
+    replies,
+    refreshReplies,
+    markComplaintSeen,
+  } = useNotifications();
+  const navigate = useNavigate();
   const markedRef = useRef(false);
 
   useEffect(() => {
     fetchItems({ force: true });
-  }, [fetchItems]);
+    if (user) refreshReplies();
+  }, [fetchItems, refreshReplies, user]);
 
   useEffect(() => {
     if (!loading && items.length > 0 && !markedRef.current) {
@@ -122,6 +135,34 @@ export default function Notifications() {
   return (
     <main className="notif-page">
       <h1 className="notif-heading">Notifications</h1>
+
+      {user && replies.filter((item) => item.reply).length > 0 && (
+        <section aria-label="Replies to you">
+          <h2 className="notif-heading">Replies to you</h2>
+          {replies.filter((item) => item.reply).map((item) => (
+            <div
+              key={item._id}
+              className="notif-item"
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                navigate("/support");
+                void markComplaintSeen(item._id);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  navigate("/support");
+                  void markComplaintSeen(item._id);
+                }
+              }}
+            >
+              <div className="notif-title">{item.subject}</div>
+              <p className="notif-body">{item.reply}</p>
+              {item.userSeenReply === false && <span className="notif-dot" />}
+            </div>
+          ))}
+        </section>
+      )}
 
       {loading && items.length === 0 ? (
         <div className="notif-empty">Loading…</div>

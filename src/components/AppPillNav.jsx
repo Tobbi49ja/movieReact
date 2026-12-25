@@ -21,7 +21,7 @@ const tabs = [
 
 export default function AppPillNav() {
   const [moreOpen, setMoreOpen] = useState(false);
-  const { items } = useNotifications();
+  const { items, unreadReplyCount } = useNotifications();
   const unread = items.filter((item) => item.unread).length;
 
   return (
@@ -53,7 +53,7 @@ export default function AppPillNav() {
             >
               <FiMoreHorizontal />
               <span className="app-pill__label">More</span>
-              {unread > 0 && <span className="app-pill__dot" aria-hidden="true" />}
+              {(unread > 0 || unreadReplyCount > 0) && <span className="app-pill__dot" aria-hidden="true" />}
             </button>
           </li>
         </ul>

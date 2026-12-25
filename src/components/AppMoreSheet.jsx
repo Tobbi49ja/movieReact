@@ -38,7 +38,7 @@ export default function AppMoreSheet({ open, onOpenChange }) {
   const { mode, setMode } = useContentMode();
   const { enabled: dataSaver, toggle: toggleDataSaver } = useDataSaver();
   const { user, logout } = useAuth();
-  const { items } = useNotifications();
+  const { items, unreadReplyCount } = useNotifications();
   const downloads = useDownloads();
   const unreadCount = items.filter((item) => item.unread).length;
   const activeDownloadCount = downloads.filter(
@@ -225,8 +225,8 @@ export default function AppMoreSheet({ open, onOpenChange }) {
             >
               <FiBell />
               <span>Notifications</span>
-              {unreadCount > 0 && (
-                <span className="app-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>
+              {(unreadCount > 0 || unreadReplyCount > 0) && (
+                <span className="app-badge">{(unreadCount + unreadReplyCount) > 9 ? "9+" : unreadCount + unreadReplyCount}</span>
               )}
             </NavLink>
           </section>
