@@ -7,4 +7,9 @@
 .faq-q[aria-expanded="true"] .faq-chevron { transform: rotate(180deg); }
 .faq-a { padding: 0 16px 16px; color: #aaa; opacity: 0; animation: faqFade 150ms ease forwards; }
 @keyframes faqFade { from { opacity: 0; } to { opacity: 1; } }
+.faq-search-label { display: block; margin-bottom: 6px; color: #d8d8d8; }
+.faq-search { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; background: #151518; color: #f5f5f5; font: inherit; }
+.faq-result-count { margin: 10px 0 14px; color: #aaa; }
+.faq-no-results { margin: 0 0 14px; color: #aaa; }
+.faq-no-results a { color: #ff7a5c; }
 @media (max-width: 640px) { .faq-page { padding: 1.5rem 0.75rem 5rem; } }

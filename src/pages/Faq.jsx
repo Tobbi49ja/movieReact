@@ -3,6 +3,7 @@ import { cachedGet } from "../lib/apiCache";
 import axios from "axios";
 import { FAQ_DEFAULTS } from "../content/faqDefaults";
 import SEOHelmet from "../components/seo/SEOHelmet";
+import { Link } from "react-router-dom";
 import "./Faq.css";
 
 const BACKEND_URL =
@@ -14,6 +15,14 @@ const BACKEND_URL =
 export default function Faq() {
   const [items, setItems] = useState(FAQ_DEFAULTS);
   const [open, setOpen] = useState(null);
+  const [search, setSearch] = useState("");
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filteredEntries = items
+    .map((item, i) => ({ item, i }))
+    .filter(({ item }) => {
+      const searchable = `${item.question || ""} ${item.answer || ""}`.toLowerCase();
+      return words.every((word) => searchable.includes(word));
+    });
 
   useEffect(() => {
     let mounted = true;
@@ -36,8 +45,25 @@ export default function Faq() {
     <div className="faq-page" role="main" aria-label="FAQ">
       <SEOHelmet title="FAQ - TobbiHub" description="Frequently asked questions about TobbiHub" />
       <h1>FAQ</h1>
+      <label className="faq-search-label" htmlFor="faq-search">Search FAQ</label>
+      <input
+        id="faq-search"
+        className="faq-search"
+        type="search"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder="Search questions and answers"
+      />
+      <p className="faq-result-count" role="status">
+        {filteredEntries.length} {filteredEntries.length === 1 ? "result" : "results"}
+      </p>
+      {filteredEntries.length === 0 && (
+        <p className="faq-no-results">
+          No matches. <Link to="/support">Get help or submit a complaint</Link>
+        </p>
+      )}
       <div className="faq-list">
-        {items.map((item, i) => (
+        {filteredEntries.map(({ item, i }) => (
           <div key={i} className="faq-item">
             <button
               type="button"
