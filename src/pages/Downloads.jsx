@@ -4,6 +4,7 @@ import SEOHelmet from "../components/seo/SEOHelmet";
 import DownloadSheet from "../components/DownloadSheet";
 import useDownloads from "../hooks/useDownloads";
 import { pause, resume, play, exportFile, onExportProgress, start } from "../lib/downloader";
+import { getSyncedStartSec } from "../lib/progressSync";
 import { addDownload, deleteDownloadWithFile } from "../lib/downloads";
 import { resolveForProvider } from "../lib/resolver";
 import "../styles/downloads.css";
@@ -101,7 +102,7 @@ export default function DownloadsPage() {
       console.log("PLAY tap", download.id, download.status, JSON.stringify(download.path));
       setToast("Opening: " + (download.path ? download.path.split("/").slice(-2).join("/") : "NO PATH"));
       setTimeout(() => setToast(""), 2500);
-      await play(download.path);
+      await play(download.path, getSyncedStartSec(download));
     } catch (e) {
       console.log("PLAY error", JSON.stringify(e), e && e.message);
       setToast("Play failed: " + ((e && (e.code || e.message)) || "unknown"));

@@ -1,3 +1,5 @@
+import { getDownloads } from './downloads';
+import { getResumePositions } from './downloader';
 const STORAGE_KEY = 'tobbihub_continue_watching';
 const OWNER_KEY = 'tobbihub_cw_owner';
 const TOKEN_KEY = 'tobbihub_token';
@@ -102,18 +104,29 @@ function collapseServerItems(serverItems) {
     .slice(0, 100);
 }
 
+export function getSyncedStartSec(download) {
+  try {
+    const items = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const match = items.find((i) =>
+      Number(i.id) === Number(download.tmdbId) &&
+      i.mediaType === (download.type === 'tv' ? 'tv' : 'movie') &&
+      (i.mediaType !== 'tv' || (i.season === (download.season || 0) && i.episode === (download.episode || 0)))
+    );
+    return match?.positionSec;
+  } catch {
+    return undefined;
+  }
+}
 export async function pushNativePositions() {
   try {
     if (!window?.Capacitor?.isNativePlatform?.()) return;
-    const { registerPlugin } = await import('@capacitor/core');
-    const Downloader = registerPlugin('Downloader');
     const marker = Number(localStorage.getItem(POS_MARKER_KEY) || 0) || Date.now();
     if (!localStorage.getItem(POS_MARKER_KEY)) localStorage.setItem(POS_MARKER_KEY, String(marker));
-    const downloads = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const downloads = getDownloads();
     const done = downloads.filter((d) => d.status === 'done' && d.tmdbId);
     if (!done.length) return;
     const paths = done.map((d) => d.path).filter(Boolean);
-    const res = await Downloader.getResumePositions({ paths });
+    const res = await getResumePositions({ paths });
     const items = res?.items || res?.data?.items || [];
     const newer = items.filter((r) => (r.updatedAt || 0) > marker).sort((a,b)=> (a.updatedAt||0)-(b.updatedAt||0));
     const batch = newer.slice(0,100).map((r) => {
