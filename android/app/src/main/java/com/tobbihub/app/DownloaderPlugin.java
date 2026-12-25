@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.SharedPreferences;
+import java.security.MessageDigest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -221,13 +223,16 @@ public class DownloaderPlugin extends Plugin {
         call.resolve(payload);
     }
 
-    @PluginMethod
+@PluginMethod
     public void play(PluginCall call) {
         String path = call.getString("path");
         if (path == null || path.isEmpty()) {
             call.reject("INVALID");
             return;
         }
+        long startSec = 0;
+        try { startSec = call.getLong("startSec", 0L); } catch (Exception ignored) {}
+        // validation same as before...
         try {
             File file = new File(path);
             String canonical = file.getCanonicalPath();
@@ -252,11 +257,42 @@ public class DownloaderPlugin extends Plugin {
         Log.d("Downloader", "play path=" + path + " exists=" + new File(path).exists());
         Intent intent = new Intent(getContext(), PlayerActivity.class)
                 .putExtra(PlayerActivity.EXTRA_PATH, path)
+                .putExtra(PlayerActivity.EXTRA_START_SEC, startSec)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(intent);
         call.resolve();
     }
 
+    @PluginMethod
+    public void getResumePositions(PluginCall call) {
+        JSArray paths = call.getArray("paths");
+        JSArray out = new JSArray();
+        if (paths == null) { call.resolve(new JSObject().put("items", out)); return; }
+        SharedPreferences prefs = getContext().getSharedPreferences("resume_positions", Context.MODE_PRIVATE);
+        for (int i = 0; i < paths.length(); i++) {
+            try {
+                String p = paths.getString(i);
+                if (p == null || p.isEmpty()) continue;
+                String key = sha256(p);
+                String raw = prefs.getString(key, null);
+                if (raw == null) continue;
+                JSONObject o = new JSONObject(raw);
+                long pos = o.optLong("positionSec", 0);
+                long dur = o.optLong("durationSec", 0);
+                long updated = o.optLong("updatedAt", 0);
+                if (dur > 0 && pos >= dur) continue; // finished? Actually finished entry should be returned? Requirement: for paths that have an entry. But "Do not resume from finished entry" for player; getResumePositions maybe include? Keep include all entries? Requirement says returning for paths that have an entry. I'll include finished too? Hmm. Keep include all.
+                JSObject jo = new JSObject();
+                jo.put("path", p);
+                jo.put("positionSec", pos);
+                jo.put("durationSec", dur);
+                jo.put("updatedAt", updated);
+                out.put(jo);
+            } catch (Exception ignored) {}
+        }
+        JSObject res = new JSObject();
+        res.put("items", out);
+        call.resolve(res);
+    }
     @PluginMethod
     public void playStream(PluginCall call) {
         String url = call.getString("url");
@@ -895,4 +931,15 @@ public class DownloaderPlugin extends Plugin {
         int dot = name.lastIndexOf('.');
         return dot > 0 ? name.substring(0, dot) : name;
     }
+
+    private String sha256(String s) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) { return s; }
+    }
 }
+

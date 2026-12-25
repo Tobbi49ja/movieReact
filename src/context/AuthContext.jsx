@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import axios from "axios";
-import { syncOnAuth, clearOnLogout } from "../lib/progressSync";
+import { syncOnAuth, clearOnLogout, pushNativePositions } from "../lib/progressSync";
+import { App } from "@capacitor/app";
 
 const TOKEN_KEY = "tobbihub_token";
 const BACKEND_URL =
@@ -32,6 +33,7 @@ export function AuthProvider({ children }) {
         setUser(res.data);
         setToken(storedToken);
         syncOnAuth(res.data._id).then(() => {
+          pushNativePositions();
           window.dispatchEvent(new Event("tobbihub:cw-synced"));
         });
       } catch (err) {
@@ -66,6 +68,7 @@ export function AuthProvider({ children }) {
     const res = await axios.post(`${BACKEND_URL}/api/auth/login`, { email, password });
     const data = persistAuth(res.data);
     void syncOnAuth(data._id).then(() => {
+      pushNativePositions();
       window.dispatchEvent(new Event("tobbihub:cw-synced"));
     });
     return data;
@@ -79,10 +82,28 @@ export function AuthProvider({ children }) {
     });
     const data = persistAuth(res.data);
     void syncOnAuth(data._id).then(() => {
+      pushNativePositions();
       window.dispatchEvent(new Event("tobbihub:cw-synced"));
     });
     return data;
   };
+
+useEffect(() => {
+    let cancelled = false;
+    let handle;
+    (async () => {
+      try {
+        handle = await App.addListener("appStateChange", ({ isActive }) => {
+          if (isActive && user) pushNativePositions();
+        });
+        if (cancelled && handle) { try { handle.remove(); } catch {} }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+      try { handle?.remove(); } catch {}
+    };
+  }, [user]);
 
   const logout = () => {
     clearOnLogout();

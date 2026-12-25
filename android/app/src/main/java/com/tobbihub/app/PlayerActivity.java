@@ -80,9 +80,10 @@ import java.security.MessageDigest;
 @SuppressWarnings("deprecation")
 public class PlayerActivity extends Activity {
 
-    public static final String EXTRA_PATH = "com.tobbihub.app.EXTRA_PATH";
+public static final String EXTRA_PATH = "com.tobbihub.app.EXTRA_PATH";
     public static final String EXTRA_URL = "com.tobbihub.app.EXTRA_URL";
     public static final String EXTRA_TITLE = "com.tobbihub.app.EXTRA_TITLE";
+    public static final String EXTRA_START_SEC = "com.tobbihub.app.EXTRA_START_SEC";
     private static final String STATE_POSITION = "position";
 
     private static final String PREFS_NAME = "player_prefs";
@@ -173,9 +174,17 @@ public class PlayerActivity extends Activity {
             manifest = DownloadManifest.load(videoFile.getParentFile());
         }
 
-        if (savedInstanceState == null && !liveStream && videoFile != null) {
+if (savedInstanceState == null && !liveStream && videoFile != null) {
             savedPosition = loadResumePosition();
-            resumeFromResumePositions = true;
+            if (savedPosition <= 0) {
+                long startSec = getIntent().getLongExtra(EXTRA_START_SEC, 0);
+                if (startSec > 0) {
+                    savedPosition = startSec * 1000L;
+                    resumeFromResumePositions = true;
+                }
+            } else {
+                resumeFromResumePositions = true;
+            }
         }
 
         FrameLayout root = new FrameLayout(this);
@@ -802,28 +811,55 @@ public class PlayerActivity extends Activity {
         }
     }
 
-    private long loadResumePosition() {
-        if (videoFile == null) return 0;
-        String key = resumeKey();
-        if (key == null) return 0;
-        return resumePrefs().getLong(key, 0);
+private long loadResumePosition() {
+    if (videoFile == null) return 0;
+    String key = resumeKey();
+    if (key == null) return 0;
+    String raw = resumePrefs().getString(key, null);
+    if (raw == null) {
+        // backward compat with old long format
+        long legacy = resumePrefs().getLong(key, 0);
+        if (legacy <= 0) return 0;
+        return legacy;
     }
+    try {
+        JSONObject o = new JSONObject(raw);
+        long pos = o.optLong("positionSec", 0);
+        long dur = o.optLong("durationSec", 0);
+        if (dur > 0 && pos >= dur) return 0; // finished
+        return pos;
+    } catch (Exception e) {
+        return 0;
+    }
+}
 
-    private void saveResumePosition(long position) {
-        if (liveStream || videoFile == null) return;
-        String key = resumeKey();
-        if (key == null) return;
-        if (player != null) {
-            long dur = player.getDuration();
-            if (dur > 0 && position >= (long)(dur * 0.95)) {
-                resumePrefs().edit().remove(key).apply();
-                return;
-            }
-        }
-        if (position > 0) {
-            resumePrefs().edit().putLong(key, position).apply();
-        }
+private void saveResumePosition(long position) {
+    if (liveStream || videoFile == null) return;
+    String key = resumeKey();
+    if (key == null) return;
+    long dur = 0;
+    if (player != null) dur = player.getDuration();
+    if (dur > 0 && position >= (long)(dur * 0.95)) {
+        // keep finished entry with position=duration
+        try {
+            JSONObject o = new JSONObject();
+            o.put("positionSec", dur);
+            o.put("durationSec", dur);
+            o.put("updatedAt", System.currentTimeMillis());
+            resumePrefs().edit().putString(key, o.toString()).apply();
+        } catch (Exception ignored) {}
+        return;
     }
+    if (position > 0) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("positionSec", position);
+            o.put("durationSec", dur > 0 ? dur : position);
+            o.put("updatedAt", System.currentTimeMillis());
+            resumePrefs().edit().putString(key, o.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+}
 
     private void startResumeTimer() {
         if (resumeTimerHandler != null) return;
