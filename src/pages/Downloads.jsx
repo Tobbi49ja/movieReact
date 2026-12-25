@@ -63,6 +63,7 @@ const FRIENDLY = {
 };
 
 function friendlyError(code, fallback) {
+  if (code === "NO_SPACE" && fallback) return fallback;
   return FRIENDLY[code] || fallback || "Download failed.";
 }
 

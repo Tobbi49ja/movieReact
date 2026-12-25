@@ -1258,7 +1258,9 @@ public class DownloadEngine {
                 Finalizer.run(folder, manifest, manifest.segTotal, manifest.audioSegTotal, listener, context);
             } catch (Exception e) {
                 String message = e.getMessage() != null ? e.getMessage() : "Finalize failed";
-                String code = message.startsWith("Incomplete") ? "INCOMPLETE" : "MUX_FAILED";
+                DownloadLog.log(context, "FINALIZE_FAIL " + e.getClass().getName() + " " + sanitizeFinalizeLogMessage(message));
+                String code = message.startsWith("Not enough storage") ? "NO_SPACE"
+                        : message.startsWith("Incomplete") ? "INCOMPLETE" : "MUX_FAILED";
                 manifest.status = "failed";
                 manifest.errorCode = code;
                 manifest.error = message;
@@ -1291,6 +1293,10 @@ public class DownloadEngine {
             }
 
             notifyComplete(id, outFile.getAbsolutePath(), manifest.size);
+        }
+
+        private String sanitizeFinalizeLogMessage(String message) {
+            return message == null ? "" : message.replaceAll("(?i)[a-z][a-z0-9+.-]*://[^\\s]+", "").trim();
         }
 
         private void fail(String code, String msg) {
