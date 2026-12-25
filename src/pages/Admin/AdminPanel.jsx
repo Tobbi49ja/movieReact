@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../../context/AuthContext";
 import SEOHelmet from "../../components/seo/SEOHelmet";
 import Loader from "../../components/Loader";
+import AdminComplaints from "../../components/AdminComplaints";
 
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL ||
@@ -388,8 +389,19 @@ export default function AdminPanel() {
         >
           FAQ
         </button>
+        <button
+          className={`admin-tab ${tab === "complaints" ? "active" : ""}`}
+          onClick={() => setTab("complaints")}
+          role="tab"
+          aria-selected={tab === "complaints"}
+        >
+          Complaints
+        </button>
       </div>
 
+      {tab === "complaints" ? (
+        <AdminComplaints />
+      ) : (<>
       {loading && !stats && !users.length && !comments.length ? (
         <Loader />
       ) : tab === "tracking" ? (
@@ -771,6 +783,7 @@ export default function AdminPanel() {
           </div>
         </section>
       )}
+      </>)}
     </main>
   );
 }

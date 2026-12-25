@@ -1,0 +1,43 @@
+.admin-complaints__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.admin-complaints__toolbar select {
+  min-height: 40px;
+  padding: 8px 10px;
+  color: #fff;
+  background: #151518;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+.admin-complaints__table td {
+  white-space: normal;
+  vertical-align: top;
+}
+
+.admin-complaints__table textarea {
+  width: 220px;
+  min-height: 90px;
+  resize: vertical;
+  color: #fff;
+  background: #151518;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.admin-complaints__message {
+  max-width: 320px;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .admin-complaints__table textarea {
+    width: 100%;
+  }
+}

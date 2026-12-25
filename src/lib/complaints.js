@@ -35,3 +35,22 @@ export function listMine() {
 export function markSeen(id) {
   return request(`/api/complaints/${encodeURIComponent(id)}/seen`, { method: "PATCH" });
 }
+
+export function adminList({ status, page } = {}) {
+  const params = new URLSearchParams();
+  if (status && status !== "all") params.set("status", status);
+  if (page) params.set("page", String(page));
+  const query = params.toString();
+  return request(`/api/complaints${query ? `?${query}` : ""}`, { method: "GET" });
+}
+
+export function adminUpdate(id, payload) {
+  return request(`/api/complaints/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminRemove(id) {
+  return request(`/api/complaints/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
