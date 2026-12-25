@@ -30,6 +30,7 @@ export default function Footer() {
           <p className="tobihub-info"><Link to="/sitemap">Sitemap</Link></p>
           <p className="tobihub-info"><Link to="/terms">Terms of Use</Link></p>
           <p className="tobihub-info"><Link to="/faq">FAQ</Link></p>
+          <p className="tobihub-info"><Link to="/support">Help &amp; complaints</Link></p>
           <p className="tobihub-info"><Link to="/privacy">Privacy Policy</Link></p>
           <p className="tobihub-info"><Link to="/copyright">Copyright &amp; Takedown</Link></p>
           <p className="tobihub-info"><Link to="/contact">Contact</Link></p>

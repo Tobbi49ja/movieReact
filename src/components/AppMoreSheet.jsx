@@ -310,6 +310,14 @@ export default function AppMoreSheet({ open, onOpenChange }) {
                       <span>FAQ</span>
                     </NavLink>
                     <NavLink
+                      to="/support"
+                      className="app-sheet__row"
+                      onClick={() => onOpenChange(false)}
+                    >
+                      <FiHelpCircle />
+                      <span>Help &amp; complaints</span>
+                    </NavLink>
+                    <NavLink
                       to="/terms"
                       className="app-sheet__row"
                       onClick={() => onOpenChange(false)}

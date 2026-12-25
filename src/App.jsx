@@ -37,6 +37,7 @@ const AdminPanel = lazy(() => import("./pages/Admin/AdminPanel"));
 const LiveTV = lazy(() => import("./pages/LiveTV"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Notifications = lazy(() => import("./pages/Notifications"));
+const Support = lazy(() => import("./pages/Support"));
 
 // SEO
 import SEOHelmet from "./components/seo/SEOHelmet";
@@ -109,6 +110,7 @@ function App() {
           <Route path="/copyright" element={<Legal doc="copyright" />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/faq" element={<Faq />} />
+          <Route path="/support" element={<Support />} />
           <Route path="/about" element={<About />} />
           <Route path="/history" element={<History />} />
           <Route path="/watch/:id" element={<WatchPage />} />

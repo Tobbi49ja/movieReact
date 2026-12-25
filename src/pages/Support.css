@@ -1,0 +1,136 @@
+.support-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 3rem 2rem 6rem;
+  color: #f5f5f5;
+}
+
+.support-page h1,
+.support-page h2 {
+  color: #ff4c29;
+}
+
+.support-page h1 {
+  margin-bottom: 1.5rem;
+  font-size: 1.75rem;
+}
+
+.support-page h2 {
+  margin: 2rem 0 1rem;
+  font-size: 1.25rem;
+}
+
+.support-card,
+.support-message {
+  background: #1e1e22;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+}
+
+.support-card {
+  padding: 16px;
+}
+
+.support-card label {
+  display: block;
+  margin-bottom: 14px;
+  color: #d8d8d8;
+}
+
+.support-card input,
+.support-card textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: #151518;
+  color: #f5f5f5;
+  font: inherit;
+}
+
+.support-card textarea {
+  min-height: 140px;
+  resize: vertical;
+}
+
+.support-card button,
+.support-login a {
+  border: none;
+  border-radius: 10px;
+  background: #ff4c29;
+  color: #fff;
+  text-decoration: none;
+}
+
+.support-card button {
+  padding: 10px 16px;
+  cursor: pointer;
+}
+
+.support-card button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.support-error {
+  color: #ff8a73;
+  margin: 0 0 12px;
+}
+
+.support-success {
+  color: #72d6a2;
+  margin: 12px 0 0;
+}
+
+.support-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.support-message {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.support-message h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.support-message p {
+  color: #aaa;
+  white-space: pre-wrap;
+}
+
+.support-status {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: #ff9b86;
+  text-transform: capitalize;
+}
+
+.support-reply {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.support-login {
+  margin: 2rem 0;
+  color: #aaa;
+}
+
+.support-login a {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 8px 12px;
+}
+
+@media (max-width: 640px) {
+  .support-page {
+    padding: 1.5rem 0.75rem 5rem;
+  }
+}
