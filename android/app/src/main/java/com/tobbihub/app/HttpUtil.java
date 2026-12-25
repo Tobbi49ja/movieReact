@@ -178,7 +178,7 @@ public class HttpUtil {
                     connection.setInstanceFollowRedirects(false);
                     connection.setConnectTimeout(10000);
                     long remaining = Math.max(1, deadline - System.currentTimeMillis());
-                    connection.setReadTimeout((int) Math.min(15000, remaining));
+                    connection.setReadTimeout((int) Math.min(30000, remaining));
                     connection.setRequestMethod("GET");
 
                     for (Map.Entry<String, String> header : headers.entrySet()) {

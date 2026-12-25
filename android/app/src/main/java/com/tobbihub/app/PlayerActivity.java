@@ -92,6 +92,8 @@ public class PlayerActivity extends Activity {
     private long savedPosition = 0;
     private boolean liveStream = false;
     private String streamUrl = null;
+    private boolean usedPlaylistFallback = false;
+    private boolean builtFromM3u8 = false;
 
     private DownloadManifest manifest;
     private final List<SubtitleEntry> subtitleEntries = new ArrayList<>();
@@ -277,6 +279,14 @@ public class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException error) {
+                if (!liveStream && builtFromM3u8 && !usedPlaylistFallback) {
+                    usedPlaylistFallback = true;
+                    builtFromM3u8 = false;
+                    MediaItem item = new MediaItem.Builder().setUri(Uri.fromFile(videoFile)).build();
+                    player.setMediaItem(item);
+                    player.prepare();
+                    return;
+                }
                 if (liveStream && player != null
                         && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     player.seekToDefaultPosition();
@@ -347,7 +357,19 @@ public class PlayerActivity extends Activity {
             manifest = DownloadManifest.load(videoFile.getParentFile());
         }
 
-        MediaItem.Builder builder = new MediaItem.Builder().setUri(Uri.fromFile(videoFile));
+        MediaItem.Builder builder;
+        builtFromM3u8 = false;
+        if (videoFile.getName().toLowerCase(Locale.US).endsWith(".ts")) {
+            File m3u8File = new File(videoFile.getParentFile(), "movie.m3u8");
+            if (m3u8File.exists() && m3u8File.length() > 0) {
+                builder = new MediaItem.Builder().setUri(Uri.fromFile(m3u8File)).setMimeType(MimeTypes.APPLICATION_M3U8);
+                builtFromM3u8 = true;
+            } else {
+                builder = new MediaItem.Builder().setUri(Uri.fromFile(videoFile));
+            }
+        } else {
+            builder = new MediaItem.Builder().setUri(Uri.fromFile(videoFile));
+        }
         List<MediaItem.SubtitleConfiguration> configurations = new ArrayList<>();
 
         if (manifest != null && manifest.subtitles != null) {

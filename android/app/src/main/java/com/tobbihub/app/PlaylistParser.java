@@ -10,6 +10,8 @@ public class PlaylistParser {
     public static class Parsed {
         public String initUrl;
         public List<String> segmentUrls = new ArrayList<>();
+        public List<Double> segmentDurations = new ArrayList<>();
+        public List<Boolean> discontinuityBefore = new ArrayList<>();
         public double totalDuration = 0;
         public boolean endList = false;
         public String keyMethod = "NONE";
@@ -32,6 +34,7 @@ public class PlaylistParser {
 
         String[] lines = body.split("\\r?\\n");
         String pendingDuration = null;
+        boolean pendingDiscontinuity = false;
 
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
@@ -41,6 +44,15 @@ public class PlaylistParser {
                     String segmentUrl = resolveUrl(baseUri, line);
                     if (segmentUrl != null) {
                         result.segmentUrls.add(segmentUrl);
+                        double dur = 0.0;
+                        try {
+                            dur = Double.parseDouble(pendingDuration);
+                        } catch (NumberFormatException ignored) {
+                            dur = 0.0;
+                        }
+                        result.segmentDurations.add(dur);
+                        result.discontinuityBefore.add(pendingDiscontinuity);
+                        pendingDiscontinuity = false;
                     }
                     pendingDuration = null;
                 }
@@ -69,6 +81,8 @@ public class PlaylistParser {
                 result.endList = true;
             } else if (line.startsWith("#EXT-X-BYTERANGE")) {
                 result.hasByteRange = true;
+            } else if (line.startsWith("#EXT-X-DISCONTINUITY")) {
+                pendingDiscontinuity = true;
             }
         }
 

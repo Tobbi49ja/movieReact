@@ -210,13 +210,87 @@ public class Finalizer {
         if (expected > 0 && tsLen != expected) {
             throw new IllegalStateException("Joined file size mismatch");
         }
-
         m.status = "done";
         m.path = tsFile.getAbsolutePath();
         m.size = tsFile.length();
         m.errorCode = null;
         m.error = null;
         m.save(dir);
+
+        // Write movie.m3u8 sidecar (only when no init.ts and segments.json matches)
+        if (!hasInit) {
+            File segmentsJson = new File(dir, "segments.json");
+            if (segmentsJson.exists()) {
+                try {
+                    // read segments.json
+                    StringBuilder sb = new StringBuilder();
+                    try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(segmentsJson))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                    org.json.JSONObject segJson = new org.json.JSONObject(sb.toString());
+                    org.json.JSONArray durationsArr = segJson.optJSONArray("durations");
+                    org.json.JSONArray discArr = segJson.optJSONArray("disc");
+                    if (durationsArr != null && discArr != null && durationsArr.length() == segFiles.size()) {
+                        // compute max duration for target duration
+                        double maxDur = 0.0;
+                        for (int i = 0; i < durationsArr.length(); i++) {
+                            double d = durationsArr.optDouble(i, 0.0);
+                            if (d > maxDur) maxDur = d;
+                        }
+                        int targetDuration = (int) Math.ceil(maxDur);
+                        if (targetDuration < 1) targetDuration = 1;
+
+                        // compute byte offsets from actual segment file lengths
+                        long[] offsets = new long[segFiles.size()];
+                        long running = 0;
+                        for (int i = 0; i < segFiles.size(); i++) {
+                            offsets[i] = running;
+                            running += segFiles.get(i).length();
+                        }
+
+                        StringBuilder m3u8 = new StringBuilder();
+                        m3u8.append("#EXTM3U\n");
+                        m3u8.append("#EXT-X-VERSION:4\n");
+                        m3u8.append("#EXT-X-TARGETDURATION:").append(targetDuration).append("\n");
+                        m3u8.append("#EXT-X-MEDIA-SEQUENCE:0\n");
+                        m3u8.append("#EXT-X-PLAYLIST-TYPE:VOD\n");
+                        for (int i = 0; i < segFiles.size(); i++) {
+                            boolean disc = discArr.optBoolean(i, false);
+                            if (disc) {
+                                m3u8.append("#EXT-X-DISCONTINUITY\n");
+                            }
+                            double dur = durationsArr.optDouble(i, 0.0);
+                            m3u8.append(String.format(java.util.Locale.US, "#EXTINF:%.3f,", dur)).append("\n");
+                            m3u8.append("#EXT-X-BYTERANGE:").append(segFiles.get(i).length()).append("@").append(offsets[i]).append("\n");
+                            m3u8.append("movie.ts\n");
+                        }
+                        m3u8.append("#EXT-X-ENDLIST\n");
+
+                        File m3u8File = new File(dir, "movie.m3u8");
+                        try (java.io.FileWriter fw = new java.io.FileWriter(m3u8File, false)) {
+                            fw.write(m3u8.toString());
+                            fw.flush();
+                        }
+                        if (ctx != null) {
+                            DownloadLog.log(ctx, "M3U8_WRITTEN segs=" + segFiles.size());
+                        } else {
+                            Log.d("Downloader", "M3U8_WRITTEN segs=" + segFiles.size());
+                        }
+                    }
+                } catch (Exception e) {
+                    File partial = new File(dir, "movie.m3u8");
+                    if (partial.exists()) partial.delete();
+                    String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    if (ctx != null) {
+                        DownloadLog.log(ctx, "M3U8_FAIL " + msg);
+                    } else {
+                        Log.d("Downloader", "M3U8_FAIL " + msg);
+                    }
+                }
+            }
+        }
+
         deleteIntermediates(dir, null);
         if (ctx != null) {
             DownloadLog.log(ctx, "TS_KEEP size=" + tsLen);
