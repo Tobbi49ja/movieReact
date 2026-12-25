@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import axios from "axios";
+import { syncOnAuth, clearOnLogout } from "../lib/progressSync";
 
 const TOKEN_KEY = "tobbihub_token";
 const BACKEND_URL =
@@ -30,11 +31,16 @@ export function AuthProvider({ children }) {
         });
         setUser(res.data);
         setToken(storedToken);
+        syncOnAuth(res.data._id).then(() => {
+          window.dispatchEvent(new Event("tobbihub:cw-synced"));
+        });
       } catch (err) {
-        // Invalid/expired token — clear it
-        localStorage.removeItem(TOKEN_KEY);
-        setToken(null);
-        setUser(null);
+        if (err.response?.status === 401) {
+          clearOnLogout();
+          localStorage.removeItem(TOKEN_KEY);
+          setToken(null);
+          setUser(null);
+        }
       } finally {
         setLoading(false);
       }
@@ -58,7 +64,11 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const res = await axios.post(`${BACKEND_URL}/api/auth/login`, { email, password });
-    return persistAuth(res.data);
+    const data = persistAuth(res.data);
+    void syncOnAuth(data._id).then(() => {
+      window.dispatchEvent(new Event("tobbihub:cw-synced"));
+    });
+    return data;
   };
 
   const register = async (name, email, password) => {
@@ -67,10 +77,15 @@ export function AuthProvider({ children }) {
       email,
       password,
     });
-    return persistAuth(res.data);
+    const data = persistAuth(res.data);
+    void syncOnAuth(data._id).then(() => {
+      window.dispatchEvent(new Event("tobbihub:cw-synced"));
+    });
+    return data;
   };
 
   const logout = () => {
+    clearOnLogout();
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);

@@ -1,5 +1,22 @@
+import {
+  syncOnAuth,
+  clearOnLogout,
+  putServerItem,
+  deleteServerItem,
+  deleteAllServerItems,
+} from '../lib/progressSync';
+
 const STORAGE_KEY = 'tobbihub_continue_watching';
 const MAX_ITEMS = 100;
+const TOKEN_KEY = 'tobbihub_token';
+
+function isLoggedIn() {
+  try {
+    return !!localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return false;
+  }
+}
 
 export function useContinueWatching() {
   const getAll = () => {
@@ -24,18 +41,36 @@ export function useContinueWatching() {
 
   const saveProgress = (item) => {
     // item: { id, title, poster, mediaType, season, episode, progress, timestamp }
+    const nowItem = { ...item, timestamp: item.timestamp || Date.now() };
     const list = getAll().filter(i => !(i.id === item.id && i.mediaType === item.mediaType));
-    list.unshift({ ...item, timestamp: item.timestamp || Date.now() });
+    list.unshift(nowItem);
     persist(list);
+
+    if (isLoggedIn()) {
+      putServerItem(nowItem).catch(() => {
+        const current = getAll();
+        const idx = current.findIndex(i => i.id === item.id && i.mediaType === item.mediaType);
+        if (idx >= 0) {
+          current[idx] = { ...current[idx], dirty: true };
+          persist(current);
+        }
+      });
+    }
   };
 
   const remove = (id, mediaType) => {
     const list = getAll().filter(i => !(i.id === id && i.mediaType === mediaType));
     persist(list);
+    if (isLoggedIn()) {
+      void deleteServerItem(id, mediaType).catch(() => {});
+    }
   };
 
   const clearAll = () => {
     localStorage.removeItem(STORAGE_KEY);
+    if (isLoggedIn()) {
+      void deleteAllServerItems().catch(() => {});
+    }
   };
 
   const getProgress = (id, mediaType) => {
@@ -44,3 +79,5 @@ export function useContinueWatching() {
 
   return { getAll, saveProgress, remove, clearAll, getProgress };
 }
+
+export { syncOnAuth, clearOnLogout };

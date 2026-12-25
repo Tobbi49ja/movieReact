@@ -11,6 +11,9 @@ export default function History() {
 
   useEffect(() => {
     setItems(getAll());
+    const onSync = () => setItems(getAll());
+    window.addEventListener("tobbihub:cw-synced", onSync);
+    return () => window.removeEventListener("tobbihub:cw-synced", onSync);
   }, []);
 
   const refresh = () => setItems(getAll());

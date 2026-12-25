@@ -10,6 +10,9 @@ export default function ContinueWatching() {
 
   useEffect(() => {
     setItems(getAll());
+    const onSync = () => setItems(getAll());
+    window.addEventListener("tobbihub:cw-synced", onSync);
+    return () => window.removeEventListener("tobbihub:cw-synced", onSync);
   }, []);
 
   if (items.length === 0) return null;
