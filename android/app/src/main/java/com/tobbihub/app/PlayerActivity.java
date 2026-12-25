@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.ProgressDialog;
+import android.app.PictureInPictureParams;
+import android.content.pm.PackageManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -13,6 +16,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.util.Log;
 import android.util.TypedValue;
@@ -71,6 +76,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import java.security.MessageDigest;
 @SuppressWarnings("deprecation")
 public class PlayerActivity extends Activity {
 
@@ -80,6 +86,8 @@ public class PlayerActivity extends Activity {
     private static final String STATE_POSITION = "position";
 
     private static final String PREFS_NAME = "player_prefs";
+    private static final String RESUME_PREFS_NAME = "resume_positions";
+    private static final long RESUME_INTERVAL_MS = 10000L;
     private static final String KEY_TEXT_SIZE = "subtitle_text_size";
     private static final String KEY_LAST_LANG_PREFIX = "last_subtitle_lang_";
     private static final int REQUEST_IMPORT_SUBTITLE = 2001;
@@ -90,6 +98,7 @@ public class PlayerActivity extends Activity {
     private ExoPlayer player;
     private File videoFile;
     private long savedPosition = 0;
+    private boolean resumeFromResumePositions = false;
     private boolean liveStream = false;
     private String streamUrl = null;
     private boolean usedPlaylistFallback = false;
@@ -100,6 +109,12 @@ public class PlayerActivity extends Activity {
     private int selectedSubtitleIndex = -1;
     private boolean textOverrideApplied = false;
     private Dialog subtitleSheet;
+    private ImageButton ccButton;
+    private Button backButton;
+    private Button openWithButton;
+    private boolean inPip = false;
+    private Handler resumeTimerHandler;
+    private Runnable resumeTimerRunnable;
     private ProgressDialog progressDialog;
 
     private static class SubtitleEntry {
@@ -158,6 +173,11 @@ public class PlayerActivity extends Activity {
             manifest = DownloadManifest.load(videoFile.getParentFile());
         }
 
+        if (savedInstanceState == null && !liveStream && videoFile != null) {
+            savedPosition = loadResumePosition();
+            resumeFromResumePositions = true;
+        }
+
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
@@ -172,7 +192,7 @@ public class PlayerActivity extends Activity {
         playerParams.gravity = Gravity.CENTER;
         root.addView(playerView, playerParams);
 
-        final ImageButton ccButton = new ImageButton(this);
+        ccButton = new ImageButton(this);
         ccButton.setId(R.id.btn_cc);
         ccButton.setImageResource(R.drawable.ic_cc);
         ccButton.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
@@ -197,7 +217,7 @@ public class PlayerActivity extends Activity {
             if (!liveStream) ccButton.setVisibility(visibility);
         });
 
-        Button backButton = new Button(this);
+        backButton = new Button(this);
         backButton.setText("←");
         backButton.setTextColor(Color.WHITE);
         backButton.setTextSize(22);
@@ -217,6 +237,27 @@ public class PlayerActivity extends Activity {
                 finish();
             }
         });
+
+        if (!liveStream) {
+            openWithButton = new Button(this);
+            openWithButton.setText("Open with");
+            openWithButton.setTextColor(Color.WHITE);
+            openWithButton.setTextSize(14);
+            openWithButton.setAllCaps(false);
+            openWithButton.setPadding(dp(12), dp(4), dp(12), dp(4));
+            GradientDrawable owBg = new GradientDrawable();
+            owBg.setShape(GradientDrawable.RECTANGLE);
+            owBg.setCornerRadius(dp(8));
+            owBg.setColor(Color.argb(180, 0, 0, 0));
+            openWithButton.setBackground(owBg);
+            FrameLayout.LayoutParams owParams = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT);
+            owParams.gravity = Gravity.TOP | Gravity.START;
+            owParams.setMargins(dp(64), dp(16), 0, 0);
+            root.addView(openWithButton, owParams);
+            openWithButton.setOnClickListener(v -> openWith());
+        }
 
         if (liveStream) {
             TextView titleView = new TextView(this);
@@ -347,7 +388,17 @@ public class PlayerActivity extends Activity {
         player.setMediaItem(item);
         player.prepare();
         applySubtitleSelection();
-        player.seekTo(savedPosition);
+        if (resumeFromResumePositions) {
+            if (savedPosition > 30000) {
+                long dur = player.getDuration();
+                if (dur <= 0 || savedPosition < (long)(dur * 0.95)) {
+                    player.seekTo(savedPosition);
+                }
+            }
+            resumeFromResumePositions = false;
+        } else if (savedPosition > 0) {
+            player.seekTo(savedPosition);
+        }
         player.setPlayWhenReady(true);
     }
 
@@ -732,6 +783,71 @@ public class PlayerActivity extends Activity {
 
     private SharedPreferences prefs() {
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+    }
+
+    private SharedPreferences resumePrefs() {
+        return getSharedPreferences(RESUME_PREFS_NAME, MODE_PRIVATE);
+    }
+
+    private String resumeKey() {
+        if (videoFile == null) return null;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(videoFile.getAbsolutePath().getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : digest) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return videoFile.getAbsolutePath();
+        }
+    }
+
+    private long loadResumePosition() {
+        if (videoFile == null) return 0;
+        String key = resumeKey();
+        if (key == null) return 0;
+        return resumePrefs().getLong(key, 0);
+    }
+
+    private void saveResumePosition(long position) {
+        if (liveStream || videoFile == null) return;
+        String key = resumeKey();
+        if (key == null) return;
+        if (player != null) {
+            long dur = player.getDuration();
+            if (dur > 0 && position >= (long)(dur * 0.95)) {
+                resumePrefs().edit().remove(key).apply();
+                return;
+            }
+        }
+        if (position > 0) {
+            resumePrefs().edit().putLong(key, position).apply();
+        }
+    }
+
+    private void startResumeTimer() {
+        if (resumeTimerHandler != null) return;
+        resumeTimerHandler = new Handler(Looper.getMainLooper());
+        resumeTimerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (player != null && player.isPlaying()) {
+                    saveResumePosition(player.getCurrentPosition());
+                }
+                if (resumeTimerHandler != null) {
+                    resumeTimerHandler.postDelayed(this, RESUME_INTERVAL_MS);
+                }
+            }
+        };
+        resumeTimerHandler.postDelayed(resumeTimerRunnable, RESUME_INTERVAL_MS);
+    }
+
+    private void stopResumeTimer() {
+        if (resumeTimerHandler != null && resumeTimerRunnable != null) {
+            resumeTimerHandler.removeCallbacks(resumeTimerRunnable);
+        }
+        resumeTimerHandler = null;
+        resumeTimerRunnable = null;
     }
 
     private String lastLangKey() {
@@ -1251,10 +1367,12 @@ public class PlayerActivity extends Activity {
         super.onStart();
         createPlayer();
         enterImmersiveMode();
+        if (!liveStream) startResumeTimer();
     }
 
     @Override
     protected void onStop() {
+        stopResumeTimer();
         dismissProgress();
         if (subtitleSheet != null) {
             subtitleSheet.dismiss();
@@ -1262,11 +1380,20 @@ public class PlayerActivity extends Activity {
         }
         if (player != null) {
             savedPosition = player.getCurrentPosition();
+            saveResumePosition(savedPosition);
             player.release();
             player = null;
             playerView.setPlayer(null);
         }
         super.onStop();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (!liveStream && player != null) {
+            saveResumePosition(player.getCurrentPosition());
+        }
     }
 
     @Override
@@ -1276,6 +1403,79 @@ public class PlayerActivity extends Activity {
             savedPosition = player.getCurrentPosition();
         }
         outState.putLong(STATE_POSITION, savedPosition);
+    }
+
+    private File getShareFile() {
+        if (videoFile == null) return null;
+        String name = videoFile.getName().toLowerCase(Locale.US);
+        if (name.endsWith(".m3u8")) {
+            File parent = videoFile.getParentFile();
+            File ts = new File(parent, "movie.ts");
+            if (ts.isFile()) return ts;
+            File mp4 = new File(parent, "movie.mp4");
+            if (mp4.isFile()) return mp4;
+        }
+        if (name.endsWith(".ts") || name.endsWith(".mp4")) {
+            return videoFile;
+        }
+        File parent = videoFile.getParentFile();
+        File ts = new File(parent, "movie.ts");
+        if (ts.isFile()) return ts;
+        File mp4 = new File(parent, "movie.mp4");
+        if (mp4.isFile()) return mp4;
+        return videoFile;
+    }
+
+    private void openWith() {
+        File f = getShareFile();
+        if (f == null || !f.isFile()) {
+            Toast.makeText(this, "File not found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                    this, getPackageName() + ".fileprovider", f);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "video/*");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, "Open with"));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No app to open this file", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Cannot open file", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (liveStream) return;
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
+        if (player == null || !player.isPlaying()) return;
+        try {
+            enterPictureInPictureMode(new PictureInPictureParams.Builder().build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode,
+                                             android.content.res.Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        inPip = isInPictureInPictureMode;
+        if (isInPictureInPictureMode) {
+            playerView.setUseController(false);
+            if (ccButton != null) ccButton.setVisibility(View.GONE);
+            if (backButton != null) backButton.setVisibility(View.GONE);
+            if (openWithButton != null) openWithButton.setVisibility(View.GONE);
+        } else {
+            playerView.setUseController(!liveStream);
+            if (ccButton != null) ccButton.setVisibility(liveStream ? View.GONE : View.VISIBLE);
+            if (backButton != null) backButton.setVisibility(View.VISIBLE);
+            if (openWithButton != null) openWithButton.setVisibility(liveStream ? View.GONE : View.VISIBLE);
+            enterImmersiveMode();
+        }
     }
 
     private int dp(int value) {
