@@ -612,3 +612,64 @@ html[data-app="true"] .livetv-loading {
   letter-spacing: 0.02em;
   pointer-events: none;
 }
+
+@media (max-width: 767px) {
+  html .movies-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+    gap: 12px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding-inline: 12px;
+    box-sizing: border-box;
+  }
+  html .movies-grid > * {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+  }
+  html .movies-section {
+    padding-inline: 0;
+    margin-inline: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  html .movies-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+    gap: 16px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding-inline: 24px;
+    box-sizing: border-box;
+  }
+  html .movies-grid > * {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+  }
+  html .movies-section {
+    padding-inline: 0;
+    margin-inline: 0;
+  }
+}
+
+/* Smaller cards on mobile */
+@media (max-width: 767px) {
+  html .movies-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+  }
+  html .movies-grid .movie-card,
+  html .movies-grid .card {
+    max-height: 520px;
+  }
+}

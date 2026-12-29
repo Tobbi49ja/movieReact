@@ -93,4 +93,85 @@ footer {
   top: 0;
   right: 0;
   border-radius: 50%;
+  animation: footer-pulse 2s infinite ease-in-out;
+}
+
+/* Links */
+.social-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.social-info .tobihub-info {
+  white-space: nowrap;
+}
+
+/* Mobile footer */
+@media (max-width: 767px) {
+  footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 32px 16px 96px;
+    gap: 16px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .logo-container2,
+  .copywrite-tobbihub,
+  .end-info > .tobihub-info,
+  .social-info {
+    margin: 0;
+    width: 100%;
+    height: auto;
+  }
+  .logo2 {
+    width: 120px;
+    margin-inline: auto;
+  }
+  .end-info > .tobihub-info {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .social-info {
+    justify-content: center;
+  }
+  .social-info .tobihub-info {
+    font-size: 14px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@keyframes footer-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.25);
+  }
+}
+
+@media (max-width: 767px) {
+  .end-info {
+    height: auto;
+  }
+  .info-info {
+    height: auto;
+  }
+  .social-info {
+    height: auto;
+  }
+  .logo-container2 {
+    width: auto;
+    height: auto;
+  }
+  .last-last-info {
+    width: 100%;
+    height: auto;
+  }
 }
