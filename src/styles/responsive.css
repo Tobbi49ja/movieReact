@@ -381,7 +381,7 @@
   html:not([data-app="true"]) .skeleton-grid,
   html:not([data-app="true"]) .hero-skeleton-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
     gap: 12px;
     padding-inline: 12px;
     width: 100%;
@@ -420,18 +420,6 @@
     -webkit-line-clamp: 2;
     max-height: 2.6em;
     overflow: hidden;
-  }
-}
-
-@media (min-width: 320px) and (max-width: 479px) {
-  html:not([data-app="true"]) .movies-grid,
-  html:not([data-app="true"]) .movie-section,
-  html:not([data-app="true"]) .similar-grid,
-  html:not([data-app="true"]) .watchlist-grid,
-  html:not([data-app="true"]) .search-grid,
-  html:not([data-app="true"]) .skeleton-grid,
-  html:not([data-app="true"]) .hero-skeleton-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

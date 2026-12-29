@@ -115,7 +115,7 @@ html[data-app="true"] .watchlist-remove-btn {
   html[data-app="true"] .skeleton-grid,
   html[data-app="true"] .hero-skeleton-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
     gap: 12px;
     padding-inline: 12px;
     width: 100%;
@@ -154,18 +154,6 @@ html[data-app="true"] .watchlist-remove-btn {
     -webkit-line-clamp: 2;
     max-height: 2.6em;
     overflow: hidden;
-  }
-}
-
-@media (min-width: 320px) and (max-width: 479px) {
-  html[data-app="true"] .movies-grid,
-  html[data-app="true"] .movie-section,
-  html[data-app="true"] .similar-grid,
-  html[data-app="true"] .watchlist-grid,
-  html[data-app="true"] .search-grid,
-  html[data-app="true"] .skeleton-grid,
-  html[data-app="true"] .hero-skeleton-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
