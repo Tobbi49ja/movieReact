@@ -157,6 +157,30 @@ html[data-app="true"] .watchlist-remove-btn {
   }
 }
 
+@media (min-width: 320px) and (max-width: 479px) {
+  html[data-app="true"] .movies-grid,
+  html[data-app="true"] .movie-section,
+  html[data-app="true"] .similar-grid,
+  html[data-app="true"] .watchlist-grid,
+  html[data-app="true"] .search-grid,
+  html[data-app="true"] .skeleton-grid,
+  html[data-app="true"] .hero-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 319px) {
+  html[data-app="true"] .movies-grid,
+  html[data-app="true"] .movie-section,
+  html[data-app="true"] .similar-grid,
+  html[data-app="true"] .watchlist-grid,
+  html[data-app="true"] .search-grid,
+  html[data-app="true"] .skeleton-grid,
+  html[data-app="true"] .hero-skeleton-grid {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+}
+
 html[data-app="true"] .watchlist-empty {
   padding: 48px 16px;
   text-align: center;
