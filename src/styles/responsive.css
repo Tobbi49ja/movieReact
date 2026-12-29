@@ -371,3 +371,54 @@
     object-fit: fill;
   }
 }
+
+@media (max-width: 767px) {
+  html:not([data-app="true"]) .movies-grid,
+  html:not([data-app="true"]) .movie-section,
+  html:not([data-app="true"]) .similar-grid,
+  html:not([data-app="true"]) .watchlist-grid,
+  html:not([data-app="true"]) .search-grid,
+  html:not([data-app="true"]) .skeleton-grid,
+  html:not([data-app="true"]) .hero-skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+    gap: 12px;
+    padding-inline: 12px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  html:not([data-app="true"]) .movies-grid .movie-card,
+  html:not([data-app="true"]) .movie-section .movie-card,
+  html:not([data-app="true"]) .similar-grid .movie-card,
+  html:not([data-app="true"]) .watchlist-grid .movie-card,
+  html:not([data-app="true"]) .search-card,
+  html:not([data-app="true"]) .watchlist-item,
+  html:not([data-app="true"]) .skeleton-poster-card {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+  }
+
+  html:not([data-app="true"]) .img-card,
+  html:not([data-app="true"]) .img-card img,
+  html:not([data-app="true"]) .card,
+  html:not([data-app="true"]) .search-card-poster,
+  html:not([data-app="true"]) .search-card-poster img,
+  html:not([data-app="true"]) .skeleton-poster-card {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+  }
+
+  html:not([data-app="true"]) .movie-title,
+  html:not([data-app="true"]) .search-card-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-height: 2.6em;
+    overflow: hidden;
+  }
+}
