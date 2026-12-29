@@ -194,6 +194,7 @@ export default function UpdateMarquee() {
         @media (prefers-reduced-motion: reduce) {
           .tb-marquee-track { animation: none; transform: none; }
         }
+        @media (max-width:767px){ html:not([data-app="true"]) .tb-marquee-wrap { display:none } }
       `}</style>
       {isApp ? createPortal(marquee, document.body) : marquee}
     </>

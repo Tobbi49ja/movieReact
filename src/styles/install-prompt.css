@@ -1,0 +1,6 @@
+.install-card{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:1000;padding:16px;border-radius:16px;background:#141414;border:1px solid #2a2a2a;color:#fff;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.install-card h3{margin:0 0 4px;font-size:16px}
+.install-card p{margin:0 0 12px;font-size:14px;color:#b3b3b3}
+.install-actions{display:flex;justify-content:flex-end;gap:8px}
+.install-actions button,.install-actions a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;border:0;background:transparent;color:#ccc;font-weight:600;text-decoration:none}
+.install-actions .primary{background:#e50914;color:#fff}

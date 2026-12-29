@@ -44,6 +44,7 @@ import SEOHelmet from "./components/seo/SEOHelmet";
 
 import UpdateOverlay from "./components/UpdateOverlay";
 import UpdateMarquee from "./components/UpdateMarquee";
+import InstallPrompt from "./components/InstallPrompt";
 import AppNetworkBanner from "./components/AppNetworkBanner";
 import AppBackButton from "./components/AppBackButton";
 import BottomNav from './components/BottomNav';
@@ -78,6 +79,7 @@ function App() {
         <main className="app-with-sidebar">
           <AppBackButton />
           {isApp ? <UpdateOverlay /> : <UpdateMarquee />}
+          <InstallPrompt />
           <AppNetworkBanner />
           <Suspense fallback={
             isApp ? (
